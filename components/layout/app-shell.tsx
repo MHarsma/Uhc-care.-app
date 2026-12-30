@@ -67,19 +67,18 @@ export function AppShell({
   // Dashboard data + the mandatory auth guard (token check, 401 redirect)
   const { data: dashboard, authChecked, authToken } = useDashboardQuery();
 
-  // When app returns to foreground (e.g. phone unlocked in the morning), refresh all live data immediately
+  // Refresh dashboard data when app returns to foreground after being hidden
   React.useEffect(() => {
     const handleForegroundResume = () => {
       if (typeof document !== "undefined" && document.visibilityState === "visible") {
-        queryClient.invalidateQueries();
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+        queryClient.invalidateQueries({ queryKey: ["partnerSummary"] });
       }
     };
     if (typeof window !== "undefined") {
-      window.addEventListener("visibilitychange", handleForegroundResume);
-      window.addEventListener("focus", handleForegroundResume);
+      document.addEventListener("visibilitychange", handleForegroundResume);
       return () => {
-        window.removeEventListener("visibilitychange", handleForegroundResume);
-        window.removeEventListener("focus", handleForegroundResume);
+        document.removeEventListener("visibilitychange", handleForegroundResume);
       };
     }
   }, [queryClient]);

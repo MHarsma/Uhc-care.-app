@@ -37,7 +37,9 @@ export function useDashboardQuery(): UseQueryResult<DashboardData, Error> & {
   const query = useQuery({
     queryKey: ["dashboard"],
     queryFn: dashboardApi.getDashboard,
-    staleTime: 1000 * 30,
+    staleTime: 1000 * 60 * 2, // 2 minutes fresh cache for instant navigation
+    gcTime: 1000 * 60 * 15,
+    refetchOnWindowFocus: false,
     enabled: Boolean(authChecked && authToken),
     retry: (failureCount, error) => {
       if (error instanceof ApiError && error.status === 401) return false;

@@ -128,6 +128,7 @@ export async function apiClient<T = any>(
     // When a Bearer token is present, omit cross-origin cookies to avoid mobile/Safari third-party cookie blocks.
     // Only send cookies when relying on session-based Sanctum authentication.
     credentials: customConfig.credentials ?? (authToken ? "same-origin" : "include"),
+    signal: customConfig.signal ?? AbortSignal.timeout(12000),
     ...customConfig,
   };
 
@@ -135,9 +136,12 @@ export async function apiClient<T = any>(
   try {
     response = await fetch(url, config);
   } catch (networkError) {
-    // Retry once if mobile network had a transient handshake / socket interruption
+    // Retry once on transient network hiccup with a shorter timeout
     try {
-      response = await fetch(url, config);
+      response = await fetch(url, {
+        ...config,
+        signal: customConfig.signal ?? AbortSignal.timeout(8000),
+      });
     } catch {
       // Network-level failure: server offline, tunnel down, DNS unreachable, CORS blocked
       const isOffline = typeof navigator !== "undefined" && !navigator.onLine;

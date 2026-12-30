@@ -25,6 +25,28 @@ export function PwaInstallPrompt() {
       return;
     }
 
+    // Never show again if already installed
+    if (localStorage.getItem("uhc_pwa_installed") === "true") {
+      setIsInstalled(true);
+      return;
+    }
+
+    // Check if browser reports the PWA is already installed
+    const nav = window.navigator as Navigator & {
+      getInstalledRelatedApps?: () => Promise<Array<{ platform?: string }>>;
+    };
+    if (typeof nav.getInstalledRelatedApps === "function") {
+      nav.getInstalledRelatedApps()
+        .then((apps) => {
+          if (apps && apps.length > 0) {
+            localStorage.setItem("uhc_pwa_installed", "true");
+            setIsInstalled(true);
+            setShowPrompt(false);
+          }
+        })
+        .catch(() => {});
+    }
+
     // Check if user dismissed prompt recently
     const dismissedAt = localStorage.getItem("uhc_pwa_prompt_dismissed");
     if (dismissedAt) {
@@ -52,6 +74,7 @@ export function PwaInstallPrompt() {
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
 
     window.addEventListener("appinstalled", () => {
+      localStorage.setItem("uhc_pwa_installed", "true");
       setIsInstalled(true);
       setShowPrompt(false);
       setDeferredPrompt(null);
@@ -85,6 +108,7 @@ export function PwaInstallPrompt() {
       deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === "accepted") {
+        localStorage.setItem("uhc_pwa_installed", "true");
         setShowPrompt(false);
         setIsInstalled(true);
       }
