@@ -462,6 +462,20 @@ export function AppShell({
         </div>
       </header>
 
+      {/* Mobile Slim Live Date & Time Sub-Strip (< lg) */}
+      {liveNow && (
+        <div className="lg:hidden border-b border-[var(--glass-border)] bg-[var(--bg-secondary)]/70 px-4 py-1.5 backdrop-blur-md flex items-center justify-between text-[11px] font-semibold text-[var(--text-secondary)]">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <CalendarDays className="h-3.5 w-3.5 text-violet-500 shrink-0" />
+            <span className="truncate">{liveDateLabel}</span>
+          </div>
+          <div className="flex items-center gap-1.5 font-bold tabular-nums text-[var(--text-primary)] shrink-0">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span>{liveTimeLabel}</span>
+          </div>
+        </div>
+      )}
+
       {/* ============================================================ */}
       {/* MOBILE DRAWER OVERLAY (< lg)                                 */}
       {/* ============================================================ */}
@@ -574,8 +588,22 @@ export function AppShell({
             <h1 className="text-lg font-extrabold tracking-tight text-[var(--text-primary)]">
               {headerTitle || "Dashboard"}
             </h1>
-            <p className="text-[11px] font-medium text-[var(--text-secondary)] mt-0.5">
-              {headerSubtitle || todayFormatted}
+            <p className="text-[11px] font-medium text-[var(--text-secondary)] mt-0.5 flex items-center gap-2">
+              <span>{headerSubtitle || todayFormatted}</span>
+              {liveNow && (
+                <>
+                  <span className="text-[var(--text-tertiary)]">•</span>
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)] tabular-nums">
+                    <CalendarDays className="h-3 w-3 text-violet-500" />
+                    <span>{liveDateLabel}</span>
+                    <span className="text-[var(--text-tertiary)]">·</span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      {liveTimeLabel}
+                    </span>
+                  </span>
+                </>
+              )}
             </p>
           </div>
 
@@ -618,18 +646,6 @@ export function AppShell({
 
         {/* Page Content Container */}
         <main className="flex-1 p-3.5 sm:p-5 lg:p-6 max-w-6xl w-full mx-auto pb-20 lg:pb-10">
-          {liveNow && (
-            <div className="mb-4 sm:mb-5 flex items-center justify-between gap-3 rounded-2xl border border-[var(--glass-border)] bg-[var(--bg-card)]/80 px-4 py-2.5 backdrop-blur-md shadow-xs">
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[var(--text-primary)] min-w-0">
-                <CalendarDays className="h-4 w-4 text-violet-500 shrink-0" />
-                <span className="truncate">{liveDateLabel}</span>
-              </div>
-              <div className="flex items-center gap-2 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] px-3 py-1 text-xs sm:text-sm font-bold tabular-nums text-[var(--text-primary)] shrink-0">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                <span>{liveTimeLabel}</span>
-              </div>
-            </div>
-          )}
           {children}
         </main>
       </div>
