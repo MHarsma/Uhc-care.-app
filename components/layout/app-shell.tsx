@@ -462,20 +462,6 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Mobile Slim Live Date & Time Sub-Strip (< lg) */}
-      {liveNow && (
-        <div className="lg:hidden border-b border-[var(--glass-border)] bg-[var(--bg-secondary)]/70 px-4 py-1.5 backdrop-blur-md flex items-center justify-between text-[11px] font-semibold text-[var(--text-secondary)]">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <CalendarDays className="h-3.5 w-3.5 text-violet-500 shrink-0" />
-            <span className="truncate">{liveDateLabel}</span>
-          </div>
-          <div className="flex items-center gap-1.5 font-bold tabular-nums text-[var(--text-primary)] shrink-0">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>{liveTimeLabel}</span>
-          </div>
-        </div>
-      )}
-
       {/* ============================================================ */}
       {/* MOBILE DRAWER OVERLAY (< lg)                                 */}
       {/* ============================================================ */}
@@ -611,34 +597,6 @@ export function AppShell({
             <ThemeToggle />
             <NotificationCenter />
 
-            {/* Streak Pill */}
-            <div className="flex items-center gap-1.5 rounded-full bg-amber-500/10 border border-amber-500/20 px-3 py-1 text-xs font-bold text-amber-500">
-              <Flame className="h-3.5 w-3.5 text-amber-500 fill-amber-500 animate-fire" />
-              <span>{streakDays} Day Streak</span>
-            </div>
-
-            {/* Send Nudge Button */}
-            {partner && (
-              <button
-                type="button"
-                onClick={handleSendNudge}
-                disabled={nudgeSent}
-                className="flex items-center gap-1.5 rounded-xl border border-rose-500/20 bg-rose-500/10 px-3 py-1 text-xs font-bold text-rose-500 hover:bg-rose-500/15 active:scale-95 transition-all"
-              >
-                {nudgeSent ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                    <span className="text-emerald-500">Nudge Sent!</span>
-                  </>
-                ) : (
-                  <>
-                    <Heart className="h-3.5 w-3.5 fill-rose-500 text-rose-500" />
-                    <span>Send Love Nudge</span>
-                  </>
-                )}
-              </button>
-            )}
-
             {/* Custom Header Action if explicitly passed */}
             {headerAction || null}
           </div>
@@ -646,6 +604,19 @@ export function AppShell({
 
         {/* Page Content Container */}
         <main className="flex-1 p-3.5 sm:p-5 lg:p-6 max-w-6xl w-full mx-auto pb-20 lg:pb-10">
+          {/* Mobile Compact Date & Time Pill Row (first item on mobile, hidden on desktop) */}
+          {liveNow && (
+            <div className="lg:hidden mb-3 flex items-center justify-between gap-2 px-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
+                <CalendarDays className="h-3.5 w-3.5 text-violet-500 shrink-0" />
+                <span>{liveDateLabel}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--glass-border)] bg-[var(--bg-card)] px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-[var(--text-primary)] shadow-xs">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span>{liveTimeLabel}</span>
+              </span>
+            </div>
+          )}
           {children}
         </main>
       </div>
