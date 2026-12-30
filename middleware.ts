@@ -53,6 +53,13 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
+  // If client explicitly redirected due to missing/expired token, clear stale cookie and allow /login
+  if (pathname === "/login" && request.nextUrl.searchParams.get("session") === "expired") {
+    const response = NextResponse.next();
+    response.cookies.delete("uhc_auth_token");
+    return response;
+  }
+
   // If already logged in and visiting login or signup, redirect to dashboard
   if ((pathname === "/login" || pathname === "/signup") && hasToken) {
     return NextResponse.redirect(new URL("/dashboard", request.url));

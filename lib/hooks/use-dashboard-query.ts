@@ -27,7 +27,7 @@ export function useDashboardQuery(): UseQueryResult<DashboardData, Error> & {
     const token = getAuthToken();
     if (!token || token.trim() === "" || token === "undefined" || token === "null") {
       clearAuthToken();
-      window.location.replace("/login");
+      window.location.replace("/login?session=expired");
     } else {
       setAuthToken(token);
       setAuthChecked(true);
@@ -51,7 +51,7 @@ export function useDashboardQuery(): UseQueryResult<DashboardData, Error> & {
     if (!isAuthError) return;
     if (typeof window !== "undefined") {
       clearAuthToken();
-      window.location.replace("/login");
+      window.location.replace("/login?session=expired");
     }
     queryClient.clear();
   }, [isAuthError, queryClient]);
