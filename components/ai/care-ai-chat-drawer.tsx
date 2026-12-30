@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { periodApi, PeriodsResponse } from "@/lib/api/period";
 import { cn } from "@/lib/utils";
+import { getAuthToken } from "@/lib/auth/session";
 
 interface ChatMessage {
   id: string;
@@ -100,9 +101,9 @@ export function CareAIChatDrawer() {
 
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (typeof window !== "undefined") {
-        const token = localStorage.getItem("uhc_auth_token");
-        if (token) headers.Authorization = `Bearer ${token}`;
+      const token = getAuthToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
       }
 
       const res = await fetch("/api/chat", {
@@ -117,9 +118,9 @@ export function CareAIChatDrawer() {
           userContext,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (!res.ok || !data.reply) {
+      if (!res.ok || !data?.reply) {
         throw new Error(
           typeof data?.error === "string"
             ? data.error

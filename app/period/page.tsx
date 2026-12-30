@@ -72,6 +72,7 @@ export default function PeriodTrackingPage() {
   // Calendar View State
   const [currentCalendarDate, setCurrentCalendarDate] = React.useState(new Date());
   const [selectedDayDate, setSelectedDayDate] = React.useState<string>(getLocalTodayStr());
+  const [showColorGuide, setShowColorGuide] = React.useState(false);
 
   // Log / Edit Period Modal
   const [isPeriodModalOpen, setIsPeriodModalOpen] = React.useState(false);
@@ -1002,28 +1003,54 @@ export default function PeriodTrackingPage() {
                       <span>+ Log Period in {monthName}</span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowColorGuide((prev) => !prev)}
+                    aria-expanded={showColorGuide}
+                    title="Toggle calendar color guide"
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-all active:scale-95 cursor-pointer",
+                      showColorGuide
+                        ? "border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300"
+                        : "border-[var(--glass-border)] bg-[var(--glass-bg)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    )}
+                  >
+                    <Info className="h-3.5 w-3.5" />
+                    <span>Colors</span>
+                  </button>
                 </div>
               </div>
 
-              {/* Clean, Professional Cycle Legend */}
-              <div className="flex flex-wrap items-center gap-2 text-[10px] sm:text-xs font-semibold text-[var(--text-secondary)]">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500 text-white font-bold shadow-xs">
-                  <span className="h-2 w-2 rounded-full bg-white" />
-                  <span>Period Flow Days</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-dashed border-rose-400 bg-rose-500/15 text-rose-600 dark:text-rose-300 font-bold">
-                  <span className="h-2 w-2 rounded-full border border-rose-400 border-dashed" />
-                  <span>Predicted Cycle Window</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-500/15 border border-violet-500/30 text-violet-700 dark:text-violet-300 font-bold">
-                  <span className="h-2 w-2 rounded-full bg-violet-500" />
-                  <span>Natural Vitality & Energy</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-700 dark:text-cyan-300 font-bold">
-                  <span className="h-2 w-2 rounded-full bg-cyan-500" />
-                  <span>Rest & Reset Phase</span>
-                </span>
-              </div>
+              {/* Collapsible Color Guide (hidden by default until user clicks Colors) */}
+              {showColorGuide && (
+                <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--glass-border)] bg-[var(--bg-secondary)] p-3 text-[10px] sm:text-xs font-semibold text-[var(--text-secondary)] animate-in fade-in duration-150">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-500 text-white font-bold shadow-xs">
+                    <span className="h-2 w-2 rounded-full bg-white" />
+                    <span>Period Flow Days</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-dashed border-rose-400 bg-rose-500/15 text-rose-600 dark:text-rose-300 font-bold">
+                    <span className="h-2 w-2 rounded-full border border-rose-400 border-dashed" />
+                    <span>Predicted Cycle Window</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 text-white font-bold shadow-xs">
+                    <span className="h-2 w-2 rounded-full bg-white" />
+                    <span>Ovulation Peak</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-400/40 text-amber-800 dark:text-amber-200 font-bold">
+                    <span className="h-2 w-2 rounded-full bg-amber-500" />
+                    <span>Fertile Window</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-500/15 border border-violet-500/30 text-violet-700 dark:text-violet-300 font-bold">
+                    <span className="h-2 w-2 rounded-full bg-violet-500" />
+                    <span>Natural Vitality & Energy</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-700 dark:text-cyan-300 font-bold">
+                    <span className="h-2 w-2 rounded-full bg-cyan-500" />
+                    <span>Rest & Reset Phase</span>
+                  </span>
+                </div>
+              )}
 
               {/* Weekday Column Headers */}
               <div className="grid grid-cols-7 gap-1">

@@ -21,25 +21,34 @@ import { getApiBaseUrl } from "@/lib/api/client";
  * Laravel backend adds a lightweight endpoint for that (e.g. /api/user),
  * swap this to call that instead.
  */
-async function isAuthenticated(req: NextRequest): Promise<boolean> {
+async function verifySession(req: NextRequest): Promise<"ok" | "unauthorized" | "unreachable"> {
   const authHeader = req.headers.get("authorization");
-  const cookie = req.headers.get("cookie");
-  if (!authHeader && !cookie) return false;
+  const cookieHeader = req.headers.get("cookie");
+  const cookieToken = req.cookies.get("uhc_auth_token")?.value;
+
+  const effectiveAuth =
+    authHeader ||
+    (cookieToken && cookieToken.trim() !== "" && cookieToken !== "undefined"
+      ? `Bearer ${cookieToken}`
+      : null);
+
+  if (!effectiveAuth && !cookieHeader) return "unauthorized";
 
   try {
     const headers: Record<string, string> = { Accept: "application/json" };
-    if (authHeader) headers.Authorization = authHeader;
-    if (cookie) headers.Cookie = cookie;
+    if (effectiveAuth) headers.Authorization = effectiveAuth;
+    if (cookieHeader) headers.Cookie = cookieHeader;
 
-    const res = await fetch(`${getApiBaseUrl()}/dashboard`, {
+    const res = await fetch(`${getApiBaseUrl()}/auth/user`, {
       headers,
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(3500),
     });
-    return res.ok;
+
+    if (res.ok) return "ok";
+    if (res.status === 401 || res.status === 403) return "unauthorized";
+    return "unreachable";
   } catch {
-    // If the backend is unreachable we can't confirm the session either way;
-    // fail closed rather than silently allowing an unauthenticated request.
-    return false;
+    return "unreachable";
   }
 }
 
@@ -57,10 +66,17 @@ CRITICAL INSTRUCTIONS FOR EVERY RESPONSE:
 
 export async function POST(req: NextRequest) {
   try {
-    if (!(await isAuthenticated(req))) {
+    const sessionStatus = await verifySession(req);
+    if (sessionStatus === "unauthorized") {
       return NextResponse.json(
         { error: "You must be signed in to use the AI companion." },
         { status: 401 },
+      );
+    }
+    if (sessionStatus === "unreachable") {
+      return NextResponse.json(
+        { error: "Could not verify your session with the server right now. Please try again." },
+        { status: 503 },
       );
     }
 
@@ -97,10 +113,10 @@ export async function POST(req: NextRequest) {
 
     // Ultra-reliable high-speed models in order of stability and responsiveness
     const modelsToTry = [
+      "gemini-2.5-flash-lite",
+      "gemini-2.5-flash",
       "gemini-flash-lite-latest",
-      "gemini-3.5-flash-lite",
       "gemini-flash-latest",
-      "gemini-3.5-flash",
     ];
 
     let lastError: unknown = null;
@@ -108,7 +124,7 @@ export async function POST(req: NextRequest) {
 
     for (const model of modelsToTry) {
       try {
-        // Pass key via both URL query and x-goog-api-key header for maximum reliability with 6s timeout
+        // Pass key via both URL query and x-goog-api-key header for maximum reliability with 4.5s timeout
         const response = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
@@ -117,7 +133,7 @@ export async function POST(req: NextRequest) {
               "Content-Type": "application/json",
               "x-goog-api-key": apiKey,
             },
-            signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(4500),
             body: JSON.stringify({
               systemInstruction: {
                 parts: [{ text: contextHeader }],
