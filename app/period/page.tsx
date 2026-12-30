@@ -333,16 +333,20 @@ export default function PeriodTrackingPage() {
     return false;
   }, [activeSummary, latestPeriod, todayStr]);
 
-  // Calculate current cycle day relative to latest period start date (do not wrap past cycleLength)
-  const currentCycleDay = React.useMemo(() => {
-    if (activeSummary?.current_cycle_day) {
-      return activeSummary.current_cycle_day;
+  // Anchor start date: active period's start_date if active, otherwise latest logged period's start_date
+  const anchorStartDate = React.useMemo(() => {
+    if (isPeriodActive && (activeSummary as { start_date?: string } | null)?.start_date) {
+      return (activeSummary as { start_date?: string }).start_date!;
     }
-    if (!latestPeriod) return null;
-    const sDate = (activeSummary as { start_date?: string } | null)?.start_date || latestPeriod.start_date;
-    const diffDays = diffDaysUtc(sDate, todayStr) + 1;
+    return latestPeriod?.start_date || null;
+  }, [isPeriodActive, activeSummary, latestPeriod]);
+
+  // Calculate current cycle day directly from anchorStartDate and local todayStr (no wrap-around, no UTC drift)
+  const currentCycleDay = React.useMemo(() => {
+    if (!anchorStartDate) return activeSummary?.current_cycle_day ?? null;
+    const diffDays = diffDaysUtc(anchorStartDate, todayStr) + 1;
     return diffDays < 1 ? 1 : diffDays;
-  }, [latestPeriod, activeSummary, todayStr]);
+  }, [anchorStartDate, todayStr, activeSummary]);
 
   const currentPhase = React.useMemo(() => {
     if (!currentCycleDay) {
@@ -357,21 +361,28 @@ export default function PeriodTrackingPage() {
     return getPhaseForCycleDay(currentCycleDay, cycleLength);
   }, [currentCycleDay, isPeriodActive, cycleLength]);
 
+  // Exact predicted next period start date string (anchorStartDate + cycleLength days)
+  const predictedNextStartDateStr = React.useMemo(() => {
+    if (!anchorStartDate) return null;
+    const nextMs = parseUtcDate(anchorStartDate) + cycleLength * 86400000;
+    const d = new Date(nextMs);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  }, [anchorStartDate, cycleLength]);
+
+  // Exact days remaining until predictedNextStartDateStr (matches calendar dates 1:1)
   const nextPeriodInDays = React.useMemo(() => {
-    if (!currentCycleDay) return null;
-    return cycleLength - currentCycleDay + 1;
-  }, [currentCycleDay, cycleLength]);
+    if (!predictedNextStartDateStr) return null;
+    return diffDaysUtc(todayStr, predictedNextStartDateStr);
+  }, [todayStr, predictedNextStartDateStr]);
 
   const predictedNextDateLabel = React.useMemo(() => {
-    const baseStart = (activeSummary as { start_date?: string } | null)?.start_date || latestPeriod?.start_date;
-    if (!baseStart) return null;
-    const nextMs = parseUtcDate(baseStart) + cycleLength * 86400000;
-    return new Date(nextMs).toLocaleDateString("en-US", {
+    if (!predictedNextStartDateStr) return null;
+    return new Date(parseUtcDate(predictedNextStartDateStr)).toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
       timeZone: "UTC",
     });
-  }, [activeSummary, latestPeriod, cycleLength]);
+  }, [predictedNextStartDateStr]);
 
   const isPeriodNear = Boolean(!isPeriodActive && nextPeriodInDays !== null && nextPeriodInDays <= 5);
 
@@ -833,33 +844,34 @@ export default function PeriodTrackingPage() {
               <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-8 items-center">
                 {/* Left: Phase Title, Day Counter & Insight */}
                 <div>
-                  <div className="flex flex-wrap items-center gap-2 mb-4">
+                  <div className="flex flex-wrap items-center gap-2 mb-3">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-1 text-xs font-bold backdrop-blur-md border border-white/20">
                       <span>{currentPhase.icon}</span>
                       <span>{isPeriodActive ? "Menstrual Flow Active" : currentPhase.title}</span>
                     </span>
-                    {isPeriodNear && predictedNextDateLabel && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-rose-100 backdrop-blur-md border border-white/20">
-                        <span>🩸</span>
-                        <span>Expected {predictedNextDateLabel}</span>
-                      </span>
-                    )}
                   </div>
 
-                  <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-none">
+                  <h1
+                    className={cn(
+                      "tracking-tight leading-tight",
+                      isPeriodNear && nextPeriodInDays !== null
+                        ? "text-2xl sm:text-3xl font-extrabold"
+                        : "text-3xl sm:text-5xl font-black leading-none"
+                    )}
+                  >
                     {isPeriodNear && nextPeriodInDays !== null
                       ? nextPeriodInDays === 0
-                        ? "Period May Start Today"
+                        ? "Period may start today"
                         : nextPeriodInDays < 0
-                        ? `${Math.abs(nextPeriodInDays)} Day${Math.abs(nextPeriodInDays) === 1 ? "" : "s"} Late`
-                        : `Period May Start in ${nextPeriodInDays} Day${nextPeriodInDays === 1 ? "" : "s"}`
+                        ? `${Math.abs(nextPeriodInDays)} day${Math.abs(nextPeriodInDays) === 1 ? "" : "s"} past predicted start`
+                        : `Period may start in ${nextPeriodInDays} day${nextPeriodInDays === 1 ? "" : "s"}`
                       : currentCycleDay
                       ? `Cycle Day ${currentCycleDay}`
                       : "No Active Cycle"}
                   </h1>
 
-                  <p className="mt-2 text-base font-bold text-rose-100">
-                    {currentPhase.subtitle} • {currentPhase.fertilityChance}
+                  <p className="mt-2 text-sm sm:text-base font-semibold text-rose-100">
+                    {currentPhase.subtitle}
                   </p>
 
                   <p className="mt-3 text-xs sm:text-sm text-white/90 max-w-xl leading-relaxed">
@@ -993,9 +1005,6 @@ export default function PeriodTrackingPage() {
                         ? "Regular 28-day model"
                         : `Period may start in ~${nextPeriodInDays} day${nextPeriodInDays === 1 ? "" : "s"}`}
                     </p>
-                    <p className="text-[10px] text-white/70 mt-0.5">
-                      Pregnancy chance: <strong className="text-white">{currentPhase.pregnancyRisk}</strong>
-                    </p>
                   </div>
                 </div>
               </div>
@@ -1063,7 +1072,7 @@ export default function PeriodTrackingPage() {
                     type="button"
                     onClick={() => setShowColorGuide((prev) => !prev)}
                     aria-expanded={showColorGuide}
-                    title="Toggle calendar color guide"
+                    title="Toggle calendar color hint"
                     className={cn(
                       "inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-all active:scale-95 cursor-pointer",
                       showColorGuide
@@ -1072,7 +1081,7 @@ export default function PeriodTrackingPage() {
                     )}
                   >
                     <Info className="h-3.5 w-3.5" />
-                    <span>Colors</span>
+                    <span>Hint</span>
                   </button>
                 </div>
               </div>
