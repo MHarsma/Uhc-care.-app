@@ -333,18 +333,16 @@ export default function PeriodTrackingPage() {
     return false;
   }, [activeSummary, latestPeriod, todayStr]);
 
-  // Calculate current cycle day relative to latest period start date
+  // Calculate current cycle day relative to latest period start date (do not wrap past cycleLength)
   const currentCycleDay = React.useMemo(() => {
     if (activeSummary?.current_cycle_day) {
       return activeSummary.current_cycle_day;
     }
     if (!latestPeriod) return null;
-    const sDate = (activeSummary as any)?.start_date || latestPeriod.start_date;
+    const sDate = (activeSummary as { start_date?: string } | null)?.start_date || latestPeriod.start_date;
     const diffDays = diffDaysUtc(sDate, todayStr) + 1;
-    if (diffDays < 1) return 1;
-    if (isPeriodActive) return diffDays;
-    return ((diffDays - 1) % cycleLength) + 1;
-  }, [latestPeriod, activeSummary, isPeriodActive, todayStr, cycleLength]);
+    return diffDays < 1 ? 1 : diffDays;
+  }, [latestPeriod, activeSummary, todayStr]);
 
   const currentPhase = React.useMemo(() => {
     if (!currentCycleDay) {
@@ -353,15 +351,29 @@ export default function PeriodTrackingPage() {
     if (isPeriodActive) {
       return CYCLE_PHASES.menstrual;
     }
+    if (currentCycleDay > cycleLength) {
+      return CYCLE_PHASES.luteal;
+    }
     return getPhaseForCycleDay(currentCycleDay, cycleLength);
   }, [currentCycleDay, isPeriodActive, cycleLength]);
 
   const nextPeriodInDays = React.useMemo(() => {
     if (!currentCycleDay) return null;
-    const normDay = ((currentCycleDay - 1) % cycleLength) + 1;
-    const remaining = cycleLength - normDay + 1;
-    return remaining > 0 ? remaining : 1;
+    return cycleLength - currentCycleDay + 1;
   }, [currentCycleDay, cycleLength]);
+
+  const predictedNextDateLabel = React.useMemo(() => {
+    const baseStart = (activeSummary as { start_date?: string } | null)?.start_date || latestPeriod?.start_date;
+    if (!baseStart) return null;
+    const nextMs = parseUtcDate(baseStart) + cycleLength * 86400000;
+    return new Date(nextMs).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+  }, [activeSummary, latestPeriod, cycleLength]);
+
+  const isPeriodNear = Boolean(!isPeriodActive && nextPeriodInDays !== null && nextPeriodInDays <= 5);
 
   const cycleVariance = React.useMemo(() => {
     return computeCycleVariance(periods, latestPeriod, isPeriodActive, cycleLength, todayStr);
@@ -826,6 +838,21 @@ export default function PeriodTrackingPage() {
                       <span>{currentPhase.icon}</span>
                       <span>{isPeriodActive ? "Menstrual Flow Active" : currentPhase.title}</span>
                     </span>
+                    {isPeriodNear && nextPeriodInDays !== null && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/25 px-3.5 py-1 text-xs font-extrabold text-amber-100 backdrop-blur-md border border-amber-300/40">
+                        <span>🩸</span>
+                        <span>
+                          {nextPeriodInDays === 0
+                            ? "Period Expected Today"
+                            : nextPeriodInDays < 0
+                            ? `${Math.abs(nextPeriodInDays)}d Past Expected`
+                            : nextPeriodInDays === 1
+                            ? "Period Tomorrow"
+                            : `Period in ${nextPeriodInDays} Days`}
+                          {predictedNextDateLabel ? ` • ${predictedNextDateLabel}` : ""}
+                        </span>
+                      </span>
+                    )}
                   </div>
 
                   <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-none">
@@ -935,8 +962,14 @@ export default function PeriodTrackingPage() {
                   <div className="mt-3">
                     <p className="text-xs font-bold text-amber-200">
                       {isPeriodActive
-                       ? `Period Active • Day ${currentCycleDay || 1}`
-                       : nextPeriodInDays !== null ? `Period in ~${nextPeriodInDays} days` : "Regular 28-day model"}
+                        ? `Period Active • Day ${currentCycleDay || 1}`
+                        : nextPeriodInDays === null
+                        ? "Regular 28-day model"
+                        : nextPeriodInDays === 0
+                        ? "Period Expected Today"
+                        : nextPeriodInDays < 0
+                        ? `${Math.abs(nextPeriodInDays)} day${Math.abs(nextPeriodInDays) === 1 ? "" : "s"} past expected`
+                        : `Period in ~${nextPeriodInDays} day${nextPeriodInDays === 1 ? "" : "s"}`}
                     </p>
                     <p className="text-[10px] text-white/70 mt-0.5">
                       Pregnancy chance: <strong className="text-white">{currentPhase.pregnancyRisk}</strong>
@@ -945,6 +978,47 @@ export default function PeriodTrackingPage() {
                 </div>
               </div>
             </div>
+
+            {/* Upcoming Period Countdown Card (only shown within 5 days or overdue) */}
+            {isPeriodNear && nextPeriodInDays !== null && (
+              <div className="rounded-3xl border border-rose-500/30 bg-gradient-to-r from-rose-500/10 via-amber-500/5 to-transparent p-4 sm:p-5 shadow-sm glass-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black border border-rose-500/30 bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                      {nextPeriodInDays === 0
+                        ? "Expected Today"
+                        : nextPeriodInDays < 0
+                        ? `${Math.abs(nextPeriodInDays)}d Past Expected`
+                        : `${nextPeriodInDays} Day${nextPeriodInDays === 1 ? "" : "s"} Away`}
+                    </span>
+                    <h3 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
+                      {nextPeriodInDays === 0
+                        ? "Period is expected today"
+                        : nextPeriodInDays < 0
+                        ? `Cycle is ${Math.abs(nextPeriodInDays)} day${Math.abs(nextPeriodInDays) === 1 ? "" : "s"} past predicted start`
+                        : `Period approaching${predictedNextDateLabel ? ` (${predictedNextDateLabel})` : ""}`}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                    {isPartnerView
+                      ? `${targetName || "Your partner"}'s next period is right around the corner — keep warm tea, comfort snacks, and extra patience ready.`
+                      : "Ease into lighter movement, prioritize 8h sleep, and stay hydrated with warm magnesium-rich foods."}
+                  </p>
+                </div>
+
+                {canManagePeriods && (
+                  <button
+                    type="button"
+                    onClick={handleStartToday}
+                    disabled={actionLoading}
+                    className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 px-4 py-2.5 text-xs font-extrabold text-white shadow-md shadow-rose-500/20 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Droplet className="h-3.5 w-3.5 fill-white text-white" />
+                    <span>Start Period Today</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* ============================================================ */}
             {/* 2. COMPACT CYCLE CALENDAR                                     */}
