@@ -27,6 +27,7 @@ import {
   Menu,
   X,
   CalendarHeart,
+  CalendarDays,
   Dumbbell,
   History,
   Activity,
@@ -58,6 +59,32 @@ export function AppShell({
   const [isQuickAddOpen, setIsQuickAddOpen] = React.useState(false);
   const [isLibraryOpen, setIsLibraryOpen] = React.useState(false);
   const [nudgeSent, setNudgeSent] = React.useState(false);
+
+  // Live date & time (client-only to avoid hydration mismatch)
+  const [liveNow, setLiveNow] = React.useState<Date | null>(null);
+  React.useEffect(() => {
+    setLiveNow(new Date());
+    const timer = setInterval(() => setLiveNow(new Date()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const liveDateLabel = React.useMemo(() => {
+    if (!liveNow) return "";
+    return liveNow.toLocaleDateString("en-US", {
+      weekday: "long",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  }, [liveNow]);
+
+  const liveTimeLabel = React.useMemo(() => {
+    if (!liveNow) return "";
+    return liveNow.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }, [liveNow]);
 
   // Close mobile drawer on route change
   React.useEffect(() => {
@@ -591,6 +618,18 @@ export function AppShell({
 
         {/* Page Content Container */}
         <main className="flex-1 p-3.5 sm:p-5 lg:p-6 max-w-6xl w-full mx-auto pb-20 lg:pb-10">
+          {liveNow && (
+            <div className="mb-4 sm:mb-5 flex items-center justify-between gap-3 rounded-2xl border border-[var(--glass-border)] bg-[var(--bg-card)]/80 px-4 py-2.5 backdrop-blur-md shadow-xs">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[var(--text-primary)] min-w-0">
+                <CalendarDays className="h-4 w-4 text-violet-500 shrink-0" />
+                <span className="truncate">{liveDateLabel}</span>
+              </div>
+              <div className="flex items-center gap-2 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] px-3 py-1 text-xs sm:text-sm font-bold tabular-nums text-[var(--text-primary)] shrink-0">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span>{liveTimeLabel}</span>
+              </div>
+            </div>
+          )}
           {children}
         </main>
       </div>

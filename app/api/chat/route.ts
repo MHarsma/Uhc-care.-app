@@ -36,12 +36,16 @@ async function verifySession(req: NextRequest): Promise<"ok" | "unauthorized" | 
 
   try {
     const headers: Record<string, string> = { Accept: "application/json" };
-    if (effectiveAuth) headers.Authorization = effectiveAuth;
-    if (cookieHeader) headers.Cookie = cookieHeader;
+    if (effectiveAuth) {
+      // Bearer token auth is stateless — do not forward browser cookies (matches lib/api/client.ts)
+      headers.Authorization = effectiveAuth;
+    } else if (cookieHeader) {
+      headers.Cookie = cookieHeader;
+    }
 
     const res = await fetch(`${getApiBaseUrl()}/auth/user`, {
       headers,
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(5000),
     });
 
     if (res.ok) return "ok";

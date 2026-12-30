@@ -28,7 +28,6 @@ import {
   Clock,
   CalendarOff,
   CalendarHeart,
-  CalendarDays,
   Flame,
   Check,
   ArrowRight,
@@ -153,39 +152,13 @@ export function DashboardShell() {
     stats?.completed_tasks ?? tasks.filter((t) => t.done).length;
   const totalTasks = stats?.total_tasks ?? tasks.length;
 
-  // Live date & time (initialized client-side to avoid hydration mismatch)
-  const [now, setNow] = React.useState<Date | null>(null);
-  React.useEffect(() => {
-    setNow(new Date());
-    const interval = setInterval(() => setNow(new Date()), 15000);
-    return () => clearInterval(interval);
-  }, []);
-
   // Time-based greeting
   const greeting = React.useMemo(() => {
-    const hour = (now ?? new Date()).getHours();
+    const hour = new Date().getHours();
     if (hour < 12) return "Good morning";
     if (hour < 17) return "Good afternoon";
     return "Good evening";
-  }, [now]);
-
-  const formattedDate = React.useMemo(() => {
-    if (!now) return "";
-    return now.toLocaleDateString("en-US", {
-      weekday: "long",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  }, [now]);
-
-  const formattedTime = React.useMemo(() => {
-    if (!now) return "";
-    return now.toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }, [now]);
+  }, []);
 
   // Sort tasks chronologically by time of day
   const getTaskMinutes = React.useCallback((t: DashboardTask): number => {
@@ -370,20 +343,6 @@ export function DashboardShell() {
           >
             Pair Now
           </Link>
-        </div>
-      )}
-
-      {/* Sleek Live Date & Time Bar */}
-      {now && (
-        <div className="mb-4 sm:mb-5 flex items-center justify-between gap-3 rounded-2xl border border-[var(--glass-border)] bg-[var(--bg-card)]/80 px-4 py-2.5 backdrop-blur-md shadow-xs">
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[var(--text-primary)] min-w-0">
-            <CalendarDays className="h-4 w-4 text-violet-500 shrink-0" />
-            <span className="truncate">{formattedDate}</span>
-          </div>
-          <div className="flex items-center gap-2 rounded-xl bg-[var(--glass-bg)] border border-[var(--glass-border)] px-3 py-1 text-xs sm:text-sm font-bold tabular-nums text-[var(--text-primary)] shrink-0">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>{formattedTime}</span>
-          </div>
         </div>
       )}
 
