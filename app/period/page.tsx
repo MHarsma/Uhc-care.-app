@@ -849,10 +849,10 @@ export default function PeriodTrackingPage() {
                   <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-none">
                     {isPeriodNear && nextPeriodInDays !== null
                       ? nextPeriodInDays === 0
-                        ? "Period Expected Today"
+                        ? "Period May Start Today"
                         : nextPeriodInDays < 0
                         ? `${Math.abs(nextPeriodInDays)} Day${Math.abs(nextPeriodInDays) === 1 ? "" : "s"} Late`
-                        : `Period in ${nextPeriodInDays} Day${nextPeriodInDays === 1 ? "" : "s"}`
+                        : `Period May Start in ${nextPeriodInDays} Day${nextPeriodInDays === 1 ? "" : "s"}`
                       : currentCycleDay
                       ? `Cycle Day ${currentCycleDay}`
                       : "No Active Cycle"}
@@ -988,10 +988,10 @@ export default function PeriodTrackingPage() {
                       {isPeriodActive
                         ? `Period Active • Day ${currentCycleDay || 1}`
                         : isPeriodNear && predictedNextDateLabel
-                        ? `Expected around ${predictedNextDateLabel}`
+                        ? `Estimated around ${predictedNextDateLabel}`
                         : nextPeriodInDays === null
                         ? "Regular 28-day model"
-                        : `Period in ~${nextPeriodInDays} day${nextPeriodInDays === 1 ? "" : "s"}`}
+                        : `Period may start in ~${nextPeriodInDays} day${nextPeriodInDays === 1 ? "" : "s"}`}
                     </p>
                     <p className="text-[10px] text-white/70 mt-0.5">
                       Pregnancy chance: <strong className="text-white">{currentPhase.pregnancyRisk}</strong>
