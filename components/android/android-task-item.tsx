@@ -4,6 +4,7 @@ import * as React from "react";
 import { DashboardTask } from "@/lib/api/dashboard";
 import { Check, Clock, CalendarOff, CalendarHeart } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useOptimisticToggle } from "@/lib/hooks/use-optimistic-toggle";
 
 interface AndroidTaskItemProps {
   task: DashboardTask;
@@ -16,20 +17,15 @@ export function AndroidTaskItem({
   onToggle,
   onRequestLeave,
 }: AndroidTaskItemProps) {
-  const [isDone, setIsDone] = React.useState(task.done);
-  const [isPending, setIsPending] = React.useState(false);
+  const {
+    value: isDone,
+    isPending,
+    toggle: runToggle,
+  } = useOptimisticToggle(task.done, () => onToggle(task.id), "Failed to toggle task:");
 
-  React.useEffect(() => {
-    setIsDone(task.done);
-  }, [task.done]);
-
-  const handleToggle = async (e: React.MouseEvent) => {
+  const handleToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (isPending) return;
-
-    const nextDone = !isDone;
-    setIsDone(nextDone);
-    setIsPending(true);
 
     if (typeof window !== "undefined" && "vibrate" in navigator) {
       try {
@@ -39,14 +35,7 @@ export function AndroidTaskItem({
       }
     }
 
-    try {
-      await onToggle(task.id);
-    } catch (err) {
-      setIsDone(!nextDone);
-      console.error("Failed to toggle task:", err);
-    } finally {
-      setIsPending(false);
-    }
+    void runToggle();
   };
 
   const formattedTime = React.useMemo(() => {

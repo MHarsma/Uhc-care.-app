@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { DashboardTask } from "@/lib/api/dashboard";
-import { api } from "@/lib/api/client";
+import { api, getErrorMessage } from "@/lib/api/client";
 import {
   Dialog,
   DialogHeader,
@@ -45,8 +45,8 @@ export function LeaveRequestDialog({
       setReason("");
       onSubmitted();
       onOpenChange(false);
-    } catch (err: any) {
-      setError(err?.message || "Failed to submit leave request.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to submit leave request."));
     } finally {
       setIsSubmitting(false);
     }

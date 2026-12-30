@@ -10,6 +10,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { csrfHeaders } from "@/lib/csrf";
 import { getApiBaseUrl, getBackendBaseUrl } from "@/lib/api/client";
+import { setAuthToken } from "@/lib/auth/session";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -60,12 +61,8 @@ export default function SignupPage() {
         throw new Error(message);
       }
 
-      if (typeof window !== "undefined") {
-        localStorage.setItem("uhc_logged_in", "true");
-        if (body?.token) {
-          localStorage.setItem("uhc_auth_token", body.token);
-          document.cookie = `uhc_auth_token=${body.token}; path=/; max-age=31536000; SameSite=Lax; Secure`;
-        }
+      if (typeof window !== "undefined" && body?.token) {
+        setAuthToken(body.token);
       }
 
       router.push("/dashboard");

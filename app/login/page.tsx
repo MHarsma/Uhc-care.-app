@@ -8,8 +8,8 @@ import { motion } from "framer-motion";
 import { Mail, ArrowRight, Sparkles, Fingerprint } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { csrfHeaders } from "@/lib/csrf";
-import { getApiBaseUrl, getBackendBaseUrl } from "@/lib/api/client";
+import { getApiBaseUrl, getErrorMessage } from "@/lib/api/client";
+import { setAuthToken } from "@/lib/auth/session";
 import {
   isBiometricsSupported,
   getBiometricStatus,
@@ -50,15 +50,11 @@ export default function LoginPage() {
     try {
       const res = await verifyBiometrics();
       if (res.success && res.token) {
-        if (typeof window !== "undefined") {
-          localStorage.setItem("uhc_logged_in", "true");
-          localStorage.setItem("uhc_auth_token", res.token);
-          document.cookie = `uhc_auth_token=${res.token}; path=/; max-age=31536000; SameSite=Lax; Secure`;
-        }
+        setAuthToken(res.token);
         router.push("/dashboard");
       }
-    } catch (err: any) {
-      setError(err?.message || "Biometric authentication failed. Please enter your password.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Biometric authentication failed. Please enter your password."));
     } finally {
       setBiometricLoading(false);
     }
@@ -70,7 +66,6 @@ export default function LoginPage() {
     setError("");
 
     const apiUrl = getApiBaseUrl();
-    const backendUrl = getBackendBaseUrl();
 
     try {
       let response: Response;
@@ -105,17 +100,12 @@ export default function LoginPage() {
         throw new Error(message);
       }
 
-      if (typeof window !== "undefined") {
-        localStorage.setItem("uhc_logged_in", "true");
-        if (body?.token) {
-          localStorage.setItem("uhc_auth_token", body.token);
-          // Set cookie for Next.js server-side middleware auth enforcement
-          document.cookie = `uhc_auth_token=${body.token}; path=/; max-age=31536000; SameSite=Lax; Secure`;
-          // Auto-refresh stored biometric token if this user enrolled biometrics
-          const enrolledUser = localStorage.getItem("uhc_biometric_user");
-          if (enrolledUser === email) {
-            localStorage.setItem("uhc_biometric_token", body.token);
-          }
+      if (typeof window !== "undefined" && body?.token) {
+        setAuthToken(body.token);
+        // Auto-refresh stored biometric token if this user enrolled biometrics
+        const enrolledUser = localStorage.getItem("uhc_biometric_user");
+        if (enrolledUser === email) {
+          localStorage.setItem("uhc_biometric_token", body.token);
         }
       }
       router.push("/dashboard");

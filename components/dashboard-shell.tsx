@@ -11,9 +11,11 @@ import {
   normalizeRoutineCategory,
   ROUTINE_CATEGORIES,
 } from "@/lib/templates/routines";
-import { api } from "@/lib/api/client";
+import { api, ApiError, getErrorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { AppShell } from "@/components/layout/app-shell";
+import { useOptimisticToggle } from "@/lib/hooks/use-optimistic-toggle";
+import { useDashboardQuery } from "@/lib/hooks/use-dashboard-query";
 import { LeaveRequestDialog } from "@/components/dashboard/leave-request-dialog";
 import { RoutineLibraryModal } from "@/components/routine-library/routine-library-modal";
 import { QuickAddTaskDialog } from "@/components/routine-library/quick-add-task-dialog";
@@ -73,49 +75,14 @@ export function DashboardShell() {
   const [deleteTask, setDeleteTask] = React.useState<DashboardTask | null>(null);
   const [nudgeSent, setNudgeSent] = React.useState(false);
   const [showCompleted, setShowCompleted] = React.useState(false);
-  const [authToken, setAuthToken] = React.useState<string | null>(null);
-  const [authChecked, setAuthChecked] = React.useState(false);
-
-  // Mandatory Authentication Guard
-  React.useEffect(() => {
-    if (typeof window !== "undefined") {
-      const token = localStorage.getItem("uhc_auth_token");
-      if (!token || token.trim() === "" || token === "undefined" || token === "null") {
-        localStorage.removeItem("uhc_logged_in");
-        localStorage.removeItem("uhc_auth_token");
-        window.location.replace("/login");
-      } else {
-        setAuthToken(token);
-        setAuthChecked(true);
-      }
-    }
-  }, []);
-
-  // TanStack Query for Dashboard Data
+  // Dashboard data + the mandatory auth guard (token check, 401 redirect)
   const {
     data: dashboard,
     isLoading: isDashboardLoading,
     error: dashboardError,
-  } = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: dashboardApi.getDashboard,
-    staleTime: 1000 * 30,
-    enabled: Boolean(authChecked && authToken),
-    retry: (failureCount, error: any) => {
-      if (error?.status === 401) return false;
-      return failureCount < 1;
-    },
-  });
-
-  React.useEffect(() => {
-    if ((dashboardError as any)?.status === 401) {
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("uhc_logged_in");
-        localStorage.removeItem("uhc_auth_token");
-        window.location.replace("/login");
-      }
-    }
-  }, [dashboardError]);
+    authChecked,
+    authToken,
+  } = useDashboardQuery();
 
   // TanStack Query for Partner Data
   const { data: partnerData } = useQuery({
@@ -558,13 +525,15 @@ export function DashboardShell() {
                 <AlertTriangle className="h-6 w-6" />
               </div>
               <p className="text-sm text-rose-500 font-semibold">
-                {(dashboardError as any)?.status === 0
+                {dashboardError instanceof ApiError && dashboardError.status === 0
                   ? "Unable to reach the server"
                   : "Could not load routines"}
               </p>
               <p className="text-xs text-[var(--text-tertiary)] max-w-sm mx-auto leading-relaxed">
-                {(dashboardError as any)?.message ||
-                  "Your session may have timed out or connection was interrupted. Try reconnecting or signing in again."}
+                {getErrorMessage(
+                  dashboardError,
+                  "Your session may have timed out or connection was interrupted. Try reconnecting or signing in again."
+                )}
               </p>
               <div className="flex items-center justify-center gap-3 pt-1">
                 <button
@@ -1019,29 +988,16 @@ function ModernTaskCard({
   onEdit?: (task: DashboardTask) => void;
   onDelete?: (task: DashboardTask) => void;
 }) {
-  const [isDone, setIsDone] = React.useState(task.done);
-  const [isPending, setIsPending] = React.useState(false);
+  const {
+    value: isDone,
+    isPending,
+    toggle: runToggle,
+  } = useOptimisticToggle(task.done, () => onToggle(task.id), "Failed to toggle task:");
 
-  React.useEffect(() => {
-    setIsDone(task.done);
-  }, [task.done]);
-
-  const handleToggle = async (e: React.MouseEvent) => {
+  const handleToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (isPending || task.is_paused) return;
-
-    const nextDone = !isDone;
-    setIsDone(nextDone);
-    setIsPending(true);
-
-    try {
-      await onToggle(task.id);
-    } catch (err) {
-      setIsDone(!nextDone);
-      console.error("Failed to toggle task:", err);
-    } finally {
-      setIsPending(false);
-    }
+    void runToggle();
   };
 
   const timeInfo = React.useMemo(() => resolveTaskTime(task), [task]);
@@ -1279,8 +1235,8 @@ function EditTaskDialog({
         time_of_day: timeOfDay || undefined,
       });
       onSaved();
-    } catch (err: any) {
-      setError(err?.message || "Failed to update routine.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to update routine."));
     } finally {
       setIsSubmitting(false);
     }
@@ -1424,16 +1380,17 @@ function DeleteTaskDialog({
     try {
       await tasksApi.deleteTask(task.id);
       onDeleted();
-    } catch (err: any) {
+    } catch (err) {
+      const message = getErrorMessage(err).toLowerCase();
       if (
-        err?.status === 404 ||
-        err?.message?.toLowerCase().includes("no query results") ||
-        err?.message?.toLowerCase().includes("not found")
+        (err instanceof ApiError && err.status === 404) ||
+        message.includes("no query results") ||
+        message.includes("not found")
       ) {
         onDeleted();
         return;
       }
-      setError(err?.message || "Failed to delete routine.");
+      setError(getErrorMessage(err, "Failed to delete routine."));
     } finally {
       setIsDeleting(false);
     }

@@ -35,22 +35,38 @@ export type TaskItem = {
   updated_at: string;
 };
 
+/**
+ * Normalizes a task payload before it's sent to the API.
+ *
+ * Deliberately only transforms a field if the caller actually included that
+ * *key* (checked with `in`, not `!== undefined` — a key can be present with
+ * an explicit `undefined` value, e.g. "clear this field", and that's still
+ * a key the caller meant to touch). This matters because `updateTask` is
+ * also used for partial patches (e.g. EditTaskDialog only sends
+ * title/category/icon/time) — unconditionally defaulting `recurrence_type`
+ * to "daily" and `category` to "Other" whenever they weren't part of *that
+ * particular* update used to silently reset a task's actual
+ * recurrence/category on every unrelated partial edit.
+ */
 function sanitizePayload(payload: TaskPayload): TaskPayload {
-  const recurrence = payload.recurrence_type || payload.recurrence || "daily";
-  const mappedRecurrence = recurrence === "once" ? "one_time" : recurrence;
+  const sanitized: TaskPayload = { ...payload };
 
-  let timeOfDay = payload.time_of_day;
-  if (timeOfDay && typeof timeOfDay === "string") {
-    // Keep only HH:mm (first 5 chars)
-    timeOfDay = timeOfDay.slice(0, 5);
+  if ("recurrence_type" in payload || "recurrence" in payload) {
+    const recurrence = payload.recurrence_type || payload.recurrence || "daily";
+    sanitized.recurrence_type = recurrence === "once" ? "one_time" : recurrence;
   }
 
-  return {
-    ...payload,
-    recurrence_type: mappedRecurrence,
-    category: payload.category ? payload.category.charAt(0).toUpperCase() + payload.category.slice(1) : "Other",
-    time_of_day: timeOfDay || null,
-  };
+  if ("category" in payload) {
+    sanitized.category = payload.category
+      ? payload.category.charAt(0).toUpperCase() + payload.category.slice(1)
+      : "Other";
+  }
+
+  if ("time_of_day" in payload) {
+    sanitized.time_of_day = payload.time_of_day ? payload.time_of_day.slice(0, 5) : null;
+  }
+
+  return sanitized;
 }
 
 export const tasksApi = {

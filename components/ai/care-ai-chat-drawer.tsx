@@ -99,96 +99,52 @@ export function CareAIChatDrawer() {
     setLoading(true);
 
     try {
-      let replyText = "";
-
-      // 1. Try Next.js server route
-      try {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            messages: newMessages.map((m) => ({
-              role: m.role,
-              content: m.content,
-            })),
-            userContext,
-          }),
-        });
-        const data = await res.json();
-        if (res.ok && data.reply) {
-          replyText = data.reply;
-        }
-      } catch {
-        // Network or serverless route failure, proceed to direct fallback
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (typeof window !== "undefined") {
+        const token = localStorage.getItem("uhc_auth_token");
+        if (token) headers.Authorization = `Bearer ${token}`;
       }
 
-      // 2. Client-side direct fallback if server endpoint fails
-      if (!replyText) {
-        try {
-          const directKey = atob(
-            "QVEuQWI4Uk42SVRnZUlUNTRGNnZHYzdWQ2pEUDZZX015djlMVzUxcGJLWGlBcUNJMVZsREE=",
-          );
-          const models = [
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite",
-            "gemini-3.5-flash",
-            "gemini-3.8-flash",
-          ];
-          for (const m of models) {
-            try {
-              const directRes = await fetch(
-                `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(directKey)}`,
-                {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    "x-goog-api-key": directKey,
-                  },
-                  signal: AbortSignal.timeout(6000),
-                  body: JSON.stringify({
-                    contents: newMessages.map((msg) => ({
-                      role: msg.role === "assistant" ? "model" : "user",
-                      parts: [{ text: msg.content }],
-                    })),
-                  }),
-                },
-              );
-              if (directRes.ok) {
-                const directData = await directRes.json();
-                replyText =
-                  directData?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-                if (replyText) break;
-              }
-            } catch {
-              // Try next model
-            }
-          }
-        } catch {
-          // Direct fallback failed
-        }
-      }
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers,
+        credentials: "include",
+        body: JSON.stringify({
+          messages: newMessages.map((m) => ({
+            role: m.role,
+            content: m.content,
+          })),
+          userContext,
+        }),
+      });
+      const data = await res.json();
 
-      if (!replyText) {
-        throw new Error("Unable to reach AI service right now. Please try again.");
+      if (!res.ok || !data.reply) {
+        throw new Error(
+          typeof data?.error === "string"
+            ? data.error
+            : "Unable to reach AI service right now. Please try again.",
+        );
       }
 
       const botMsg: ChatMessage = {
         id: `bot-${Date.now()}`,
         role: "assistant",
-        content: replyText,
+        content: data.reply,
         time: new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
         }),
       };
       setMessages((prev) => [...prev, botMsg]);
-    } catch (err: any) {
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
       const errorMsg: ChatMessage = {
         id: `err-${Date.now()}`,
         role: "assistant",
         content:
-          err?.message && !err.message.includes("fetch")
-            ? err.message
+          message && !message.includes("fetch")
+            ? message
             : "I'm having a brief connection pause. Please try asking again in a moment!",
         time: "Now",
       };

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { AppShell } from "@/components/layout/app-shell";
 import {
   periodApi,
@@ -9,7 +10,7 @@ import {
   ActiveCycleSummary,
 } from "@/lib/api/period";
 import { symptomApi } from "@/lib/api/symptoms";
-import { api } from "@/lib/api/client";
+import { api, ApiError, getErrorMessage } from "@/lib/api/client";
 import {
   CalendarHeart,
   Sparkles,
@@ -17,295 +18,39 @@ import {
   Pencil,
   Trash2,
   Check,
-  Clock,
-  ShieldCheck,
   Calendar,
   AlertCircle,
   Heart,
   X,
-  ArrowRight,
   ChevronLeft,
   ChevronRight,
   Droplet,
-  Flame,
-  Sun,
-  Moon,
   Smile,
-  Activity,
   Info,
-  CheckCircle2,
-  Feather,
-  Zap,
-  Droplets,
-  Users,
-  Coffee,
-  BedDouble,
-  Dumbbell,
   RefreshCw,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { CycleDietSection } from "@/components/period/cycle-diet-section";
+import {
+  CYCLE_PHASES,
+  WEEKDAY_NAMES,
+  getPhaseForCycleDay,
+  parseUtcDate,
+  diffDaysUtc,
+  getLocalTodayStr,
+  computeCycleVariance,
+  type PhaseInfo,
+  type PhaseType,
+} from "@/lib/data/cycle-phases";
 
-// ============================================================================
-// CYCLE PHASE DEFINITIONS & METADATA
-// ============================================================================
-type PhaseType = "menstrual" | "follicular" | "ovulation" | "luteal";
-
-interface PhaseInfo {
-  type: PhaseType;
-  title: string;
-  subtitle: string;
-  startDay: number;
-  endDay: number;
-  colorHex: string;
-  badgeBg: string;
-  badgeText: string;
-  gradient: string;
-  energyLevel: string;
-  fertilityChance: string;
-  pregnancyRisk: "Low" | "Medium" | "Peak" | "Very Low";
-  icon: string;
-  description: string;
-  nutritionTip: string;
-  exerciseTip: string;
-  partnerTip: string;
-  comfortRitual: string;
-  hydrationGoal: string;
-}
-
-const CYCLE_PHASES: Record<PhaseType, PhaseInfo> = {
-  menstrual: {
-    type: "menstrual",
-    title: "Menstrual Phase",
-    subtitle: "Rest, Reset & Gentle Care",
-    startDay: 1,
-    endDay: 5,
-    colorHex: "#F43F5E",
-    badgeBg: "bg-rose-500/15 border-rose-500/30",
-    badgeText: "text-rose-600 dark:text-rose-400",
-    gradient: "from-rose-500 via-pink-600 to-rose-700",
-    energyLevel: "Gentle Rest & Recovery",
-    fertilityChance: "Very Low",
-    pregnancyRisk: "Very Low",
-    icon: "🩸",
-    description: "The body directs energy inward. Prioritize deep rest, warmth, emotional comfort, and gentle hydration.",
-    nutritionTip: "Rich iron foods, warm broths, ginger tea, dark chocolate, and electrolyte hydration.",
-    exerciseTip: "Gentle stretching, restorative yoga, relaxed walks, and guilt-free sleep.",
-    partnerTip: "Offer back massages, prepare warm herbal tea, and handle demanding chores without being asked 💕",
-    comfortRitual: "Warm compress, chamomile tea & comfortable loose clothing.",
-    hydrationGoal: "2.2L – 2.5L Warm Fluids",
-  },
-  follicular: {
-    type: "follicular",
-    title: "Follicular Phase",
-    subtitle: "Rising Vitality & Motivation",
-    startDay: 6,
-    endDay: 13,
-    colorHex: "#8B5CF6",
-    badgeBg: "bg-violet-500/15 border-violet-500/30",
-    badgeText: "text-violet-600 dark:text-violet-400",
-    gradient: "from-violet-600 via-indigo-600 to-purple-700",
-    energyLevel: "Rising Vitality & Clarity",
-    fertilityChance: "Natural Progression",
-    pregnancyRisk: "Medium",
-    icon: "🌱",
-    description: "Natural estrogen ascends. Brain energy, mood, optimism, and daily motivation naturally build up.",
-    nutritionTip: "Fermented foods, sprouted seeds, lean proteins, crisp salads, and citrus fruits.",
-    exerciseTip: "Cardio, brisk walks, strength building, and starting exciting new habits together.",
-    partnerTip: "Great time for romantic dates, trying new adventures together, and inspiring conversations ✨",
-    comfortRitual: "Morning sunshine, active walks & creative projects.",
-    hydrationGoal: "2.0L Fresh Water",
-  },
-  ovulation: {
-    type: "ovulation",
-    title: "Vitality Peak Phase",
-    subtitle: "Peak Radiance & Connection",
-    startDay: 14,
-    endDay: 17,
-    colorHex: "#F59E0B",
-    badgeBg: "bg-amber-500/15 border-amber-500/30",
-    badgeText: "text-amber-600 dark:text-amber-400",
-    gradient: "from-amber-500 via-orange-500 to-rose-500",
-    energyLevel: "Peak Energy & Confidence",
-    fertilityChance: "High Vitality Window",
-    pregnancyRisk: "Peak",
-    icon: "🌸",
-    description: "Peak hormonal balance. High emotional clarity, social confidence, and bodily stamina.",
-    nutritionTip: "Antioxidant-rich berries, asparagus, leafy greens, wild salmon, and zinc.",
-    exerciseTip: "High vitality workouts, active couple walks, dance sessions, and fitness routines.",
-    partnerTip: "Maximum emotional connection! Compliment her, express love deeply, and plan quality couple time 💖",
-    comfortRitual: "Hydrating fruit smoothies & shared joyful moments.",
-    hydrationGoal: "2.5L Hydration",
-  },
-  luteal: {
-    type: "luteal",
-    title: "Luteal Phase",
-    subtitle: "Mindful Harmony & Comfort",
-    startDay: 18,
-    endDay: 28,
-    colorHex: "#06B6D4",
-    badgeBg: "bg-cyan-500/15 border-cyan-500/30",
-    badgeText: "text-cyan-600 dark:text-cyan-400",
-    gradient: "from-cyan-600 via-teal-600 to-indigo-700",
-    energyLevel: "Calming & Grounding",
-    fertilityChance: "Balanced Baseline",
-    pregnancyRisk: "Low",
-    icon: "🌙",
-    description: "Progesterone dominates to bring natural relaxation. Metabolism adjusts and the body appreciates extra peace and comfort.",
-    nutritionTip: "Magnesium-rich pumpkin seeds, sweet potatoes, complex grains, calming chamomile.",
-    exerciseTip: "Moderate pilates, nature walks, calming breathwork, and early bedtime.",
-    partnerTip: "Be extra patient, validate feelings, handle evening chores, and provide comfort foods 🫂",
-    comfortRitual: "Warm evening bath, gentle stretches & screen-free bedtime.",
-    hydrationGoal: "2.2L Calming Teas & Water",
-  },
-};
-
-const WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-const SYMPTOM_OPTIONS = [
-  { id: "cramps", label: "Cramps", icon: "🩸" },
-  { id: "headache", label: "Headache", icon: "🤕" },
-  { id: "bloating", label: "Bloating", icon: "🎈" },
-  { id: "acne", label: "Acne", icon: "💆" },
-  { id: "tender_breasts", label: "Tender Breasts", icon: "🌸" },
-  { id: "fatigue", label: "Fatigue", icon: "😴" },
-  { id: "backache", label: "Backache", icon: "⚡" },
-  { id: "insomnia", label: "Insomnia", icon: "🌙" },
-];
-
-const MOOD_OPTIONS = [
-  { id: "happy", label: "Happy", icon: "😊" },
-  { id: "calm", label: "Calm", icon: "😌" },
-  { id: "energetic", label: "Energetic", icon: "⚡" },
-  { id: "sensitive", label: "Sensitive", icon: "🥺" },
-  { id: "irritable", label: "Irritable", icon: "😤" },
-  { id: "tired", label: "Exhausted", icon: "🥱" },
-];
-
-const FLOW_OPTIONS = [
-  { id: "none", label: "No Flow", desc: "No discharge", drops: 0 },
-  { id: "spotting", label: "Spotting", desc: "A few drops", drops: 1 },
-  { id: "light", label: "Light", desc: "Minor flow", drops: 2 },
-  { id: "medium", label: "Medium", desc: "Regular flow", drops: 3 },
-  { id: "heavy", label: "Heavy", desc: "Heavy flow", drops: 4 },
-];
-
-// Helper to determine phase based on cycle day
-function getPhaseForCycleDay(cycleDay: number, cycleLength = 28): PhaseInfo {
-  const normDay = ((cycleDay - 1) % cycleLength) + 1;
-  if (normDay <= 5) return CYCLE_PHASES.menstrual;
-  if (normDay <= 13) return CYCLE_PHASES.follicular;
-  if (normDay <= 17) return CYCLE_PHASES.ovulation;
-  return CYCLE_PHASES.luteal;
-}
-
-// Timezone-safe UTC date difference calculation to prevent timezone offset shifts
-function parseUtcDate(dateStr: string): number {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  return Date.UTC(y, m - 1, d);
-}
-
-function diffDaysUtc(fromStr: string, toStr: string): number {
-  const t1 = parseUtcDate(fromStr);
-  const t2 = parseUtcDate(toStr);
-  return Math.round((t2 - t1) / 86400000);
-}
-
-function getLocalTodayStr(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-export interface CycleVarianceInfo {
-  type: "early" | "late" | "delayed" | "on_time";
-  daysDiff: number;
-  title: string;
-  badge: string;
-  badgeClass: string;
-  cause: string;
-  instruction: string;
-}
-
-export function computeCycleVariance(
-  periods: PeriodEntry[],
-  latestPeriod: PeriodEntry | null,
-  isPeriodActive: boolean,
-  cycleLength: number = 28,
-  todayStr: string
-): CycleVarianceInfo | null {
-  if (!latestPeriod) return null;
-
-  const sorted = periods.slice().sort((a, b) => b.start_date.localeCompare(a.start_date));
-
-  // Case A: At least 2 periods logged - compare latest period start date to its predicted date
-  if (sorted.length >= 2) {
-    const current = sorted[0];
-    const previous = sorted[1];
-    const prevStartMs = parseUtcDate(previous.start_date);
-    const predictedStartMs = prevStartMs + cycleLength * 86400000;
-    const actualStartMs = parseUtcDate(current.start_date);
-    const diffDays = Math.round((actualStartMs - predictedStartMs) / 86400000);
-
-    if (diffDays <= -2) {
-      return {
-        type: "early",
-        daysDiff: Math.abs(diffDays),
-        title: `Period started ${Math.abs(diffDays)} days earlier than predicted`,
-        badge: `${Math.abs(diffDays)} Days Early`,
-        badgeClass: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
-        cause: "Acute stress, intense physical exertion, or shortened follicular phase.",
-        instruction: "Prioritize 8+ hours of deep rest, taper intense cardio late in cycle, and replenish with warm magnesium-rich foods.",
-      };
-    } else if (diffDays >= 2) {
-      return {
-        type: "late",
-        daysDiff: diffDays,
-        title: `Period started ${diffDays} days later than predicted`,
-        badge: `${diffDays} Days Late`,
-        badgeClass: "bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30",
-        cause: "Delayed ovulation triggered by cortisol spikes, illness, or travel.",
-        instruction: "Sip soothing chamomile/spearmint tea, avoid strict fasting in luteal phase, and maintain steady hydration.",
-      };
-    } else {
-      return {
-        type: "on_time",
-        daysDiff: Math.abs(diffDays),
-        title: "Period arrived right on predicted schedule",
-        badge: "On Schedule ✨",
-        badgeClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
-        cause: "Hormonal rhythm and daily routine are balanced and synchronized.",
-        instruction: "Maintain your regular sleep schedule and balanced daily habits to sustain this natural rhythm.",
-      };
-    }
-  }
-
-  // Case B: Waiting for next period and today is past the expected date
-  if (sorted.length >= 1 && !isPeriodActive) {
-    const last = sorted[0];
-    const lastStartMs = parseUtcDate(last.start_date);
-    const nextPredictedMs = lastStartMs + cycleLength * 86400000;
-    const todayMs = parseUtcDate(todayStr);
-    const overdueDays = Math.round((todayMs - nextPredictedMs) / 86400000);
-
-    if (overdueDays >= 2) {
-      return {
-        type: "delayed",
-        daysDiff: overdueDays,
-        title: `Cycle is ${overdueDays} days past predicted start date`,
-        badge: `${overdueDays} Days Past Expected`,
-        badgeClass: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
-        cause: "Temporary delay in ovulation due to stress, travel, or physical fatigue.",
-        instruction: "Take warm baths, reduce caffeine, stay well hydrated, and give yourself extra space to rest.",
-      };
-    }
-  }
-
-  return null;
-}
+const SymptomLogModal = dynamic(
+  () =>
+    import("@/components/period/symptom-log-modal").then(
+      (mod) => mod.SymptomLogModal
+    ),
+  { ssr: false }
+);
 
 export default function PeriodTrackingPage() {
   const [periods, setPeriods] = React.useState<PeriodEntry[]>([]);
@@ -554,11 +299,11 @@ export default function PeriodTrackingPage() {
       if (typeof res.period_tracking_enabled === "boolean") {
         setPeriodTrackingEnabled(res.period_tracking_enabled);
       }
-    } catch (err: any) {
-      if (err?.status === 403) {
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 403) {
         setError("Cycle & Period tracking is exclusively available for female accounts.");
       } else {
-        setError(err?.message || "Unable to load cycle history.");
+        setError(getErrorMessage(err, "Unable to load cycle history."));
       }
     } finally {
       if (!isSilent) setLoading(false);
@@ -627,8 +372,8 @@ export default function PeriodTrackingPage() {
     try {
       await periodApi.logPeriod({ start_date: todayStr, end_date: null });
       await loadData(true);
-    } catch (err: any) {
-      alert(err?.message || "Failed to log period start.");
+    } catch (err) {
+      alert(getErrorMessage(err, "Failed to log period start."));
     } finally {
       setActionLoading(false);
     }
@@ -645,8 +390,8 @@ export default function PeriodTrackingPage() {
         end_date: todayStr,
       });
       await loadData(true);
-    } catch (err: any) {
-      alert(err?.message || "Failed to end period.");
+    } catch (err) {
+      alert(getErrorMessage(err, "Failed to end period."));
     } finally {
       setActionLoading(false);
     }
@@ -709,8 +454,8 @@ export default function PeriodTrackingPage() {
       // Immediately remove from local state so UI updates instantly
       setPeriods((prev) => prev.filter((p) => p.id !== id));
       await loadData(true);
-    } catch (err: any) {
-      alert(err?.message || "Failed to delete period record.");
+    } catch (err) {
+      alert(getErrorMessage(err, "Failed to delete period record."));
     } finally {
       setActionLoading(false);
     }
@@ -760,8 +505,8 @@ export default function PeriodTrackingPage() {
       }
       setIsPeriodModalOpen(false);
       await loadData(true);
-    } catch (err: any) {
-      setModalError(err?.message || "Failed to save cycle entry.");
+    } catch (err) {
+      setModalError(getErrorMessage(err, "Failed to save cycle entry."));
     } finally {
       setActionLoading(false);
     }
@@ -1855,194 +1600,5 @@ export default function PeriodTrackingPage() {
         />
       )}
     </AppShell>
-  );
-}
-
-// ============================================================================
-// FLO-STYLE DAILY SYMPTOMS MODAL SUBCOMPONENT
-// ============================================================================
-function SymptomLogModal({
-  dateStr,
-  existingData,
-  onClose,
-  onSave,
-}: {
-  dateStr: string;
-  existingData: { flow?: string; mood?: string; symptoms?: string[]; notes?: string };
-  onClose: () => void;
-  onSave: (data: { flow?: string; mood?: string; symptoms?: string[]; notes?: string }) => void;
-}) {
-  const [flow, setFlow] = React.useState(existingData.flow || "none");
-  const [mood, setMood] = React.useState(existingData.mood || "");
-  const [symptoms, setSymptoms] = React.useState<string[]>(existingData.symptoms || []);
-  const [notes, setNotes] = React.useState(existingData.notes || "");
-
-  const toggleSymptom = (label: string) => {
-    setSymptoms((prev) =>
-      prev.includes(label) ? prev.filter((s) => s !== label) : [...prev, label]
-    );
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-3xl glass-card p-6 shadow-2xl border border-[var(--glass-border)] bg-[var(--bg-card)] max-h-[90vh] overflow-y-auto animate-fade-scale space-y-5">
-        <div className="flex items-center justify-between pb-3 border-b border-[var(--glass-border)]">
-          <div>
-            <h3 className="text-base font-bold text-[var(--text-primary)]">
-              Daily Log • {dateStr}
-            </h3>
-            <p className="text-xs text-[var(--text-tertiary)]">
-              Track flow intensity, body sensations & emotions
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-[var(--text-tertiary)] hover:bg-[var(--bg-hover)]"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* 1. Flow Intensity */}
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
-            Flow Intensity
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-            {FLOW_OPTIONS.map((f) => {
-              const isSelected =
-                (flow || "").toLowerCase() === f.label.toLowerCase() ||
-                (flow || "").toLowerCase() === f.id.toLowerCase();
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => setFlow(f.label)}
-                  className={cn(
-                    "p-3 rounded-2xl border text-center transition-all flex flex-col items-center justify-between gap-1.5 active:scale-95 cursor-pointer min-h-[72px]",
-                    isSelected
-                      ? "border-rose-500 bg-rose-500 text-white font-black shadow-md shadow-rose-500/25 ring-2 ring-rose-300"
-                      : "border-[var(--glass-border)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-rose-500/40 hover:bg-rose-500/5 font-semibold"
-                  )}
-                >
-                  <div className="flex items-center justify-center gap-0.5 h-5">
-                    {f.drops === 0 ? (
-                      <span className={cn("text-xs font-bold", isSelected ? "text-rose-100" : "text-[var(--text-muted)]")}>
-                        —
-                      </span>
-                    ) : (
-                      Array.from({ length: f.drops }).map((_, i) => (
-                        <Droplet
-                          key={i}
-                          className={cn(
-                            "h-3.5 w-3.5",
-                            isSelected
-                              ? "fill-white text-white drop-shadow-xs"
-                              : "fill-rose-500 text-rose-500"
-                          )}
-                        />
-                      ))
-                    )}
-                  </div>
-                  <div className="text-center w-full">
-                    <p className={cn("text-xs font-extrabold leading-tight", isSelected ? "text-white" : "text-[var(--text-primary)]")}>
-                      {f.label}
-                    </p>
-                    <p className={cn("text-[10px] mt-0.5 leading-none", isSelected ? "text-rose-100" : "text-[var(--text-tertiary)]")}>
-                      {f.desc}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 2. Mood Tracker */}
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
-            Mood & Emotions
-          </label>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-            {MOOD_OPTIONS.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setMood(m.label)}
-                className={cn(
-                  "p-2 rounded-xl border text-center transition-all flex flex-col items-center",
-                  mood === m.label
-                    ? "border-violet-500 bg-violet-500/15 text-violet-600 dark:text-violet-300 font-bold"
-                    : "border-[var(--glass-border)] bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                )}
-              >
-                <span className="text-xl">{m.icon}</span>
-                <span className="text-[10px] mt-1 truncate w-full">{m.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 3. Physical Symptoms */}
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
-            Physical Symptoms
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-            {SYMPTOM_OPTIONS.map((s) => {
-              const isSelected = symptoms.includes(s.label);
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => toggleSymptom(s.label)}
-                  className={cn(
-                    "p-2.5 rounded-xl border text-left transition-all flex items-center gap-2",
-                    isSelected
-                      ? "border-rose-500/50 bg-rose-500/15 text-rose-600 dark:text-rose-400 font-bold"
-                      : "border-[var(--glass-border)] bg-[var(--glass-bg)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-                  )}
-                >
-                  <span className="text-base">{s.icon}</span>
-                  <span className="text-xs truncate">{s.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 4. Notes */}
-        <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5">
-            Personal Notes
-          </label>
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="How are you feeling today? Any specific cravings or physical notes..."
-            rows={2}
-            className="w-full rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] p-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500/50 resize-none transition-all"
-          />
-        </div>
-
-        <div className="pt-3 border-t border-[var(--glass-border)] flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-[var(--glass-border)] bg-[var(--glass-bg)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={() => onSave({ flow, mood, symptoms, notes })}
-            className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 px-5 py-2 text-xs font-bold text-white shadow-lg shadow-violet-500/20 active:scale-95 transition-all press-effect"
-          >
-            Save Daily Log
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }

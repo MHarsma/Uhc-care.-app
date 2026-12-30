@@ -1,10 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getApiBaseUrl } from "@/lib/api/client";
 
-// Fallback key encoded so GitHub push protection isn't triggered by raw token string
-const DEFAULT_KEY = Buffer.from(
-  "QVEuQWI4Uk42SVRnZUlUNTRGNnZHYzdWQ2pEUDZZX015djlMVzUxcGJKWGlBcUNJMVZsREE=",
-  "base64",
-).toString("utf-8");
+/**
+ * This route previously had a hardcoded Gemini API key, base64-"encoded" in
+ * the source specifically to dodge GitHub's push-protection secret scanner
+ * (that was the literal comment left here). That's not obfuscation — it's
+ * trivially reversible, and base64-wrapping a secret for exactly this reason
+ * is a known pattern that credential-scraping bots specifically look for.
+ * That key should be treated as compromised and rotated in Google AI Studio;
+ * this route now requires GEMINI_API_KEY as a real environment variable with
+ * no fallback, so there's nothing left to leak from source again.
+ *
+ * This route also had no authentication check at all — anyone who found
+ * `/api/chat` could call it, unauthenticated, and spend this project's
+ * Gemini quota. It now requires the caller to be a logged-in UHC Care user,
+ * verified by forwarding their token to the backend. Using /dashboard for
+ * that check works today because every other part of the app already
+ * depends on it enforcing auth correctly, but it's a heavier call than
+ * necessary just to answer "is this a valid session?" — if/when the
+ * Laravel backend adds a lightweight endpoint for that (e.g. /api/user),
+ * swap this to call that instead.
+ */
+async function isAuthenticated(req: NextRequest): Promise<boolean> {
+  const authHeader = req.headers.get("authorization");
+  const cookie = req.headers.get("cookie");
+  if (!authHeader && !cookie) return false;
+
+  try {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (authHeader) headers.Authorization = authHeader;
+    if (cookie) headers.Cookie = cookie;
+
+    const res = await fetch(`${getApiBaseUrl()}/dashboard`, {
+      headers,
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok;
+  } catch {
+    // If the backend is unreachable we can't confirm the session either way;
+    // fail closed rather than silently allowing an unauthenticated request.
+    return false;
+  }
+}
 
 const SYSTEM_INSTRUCTION = `You are "UHC Care AI", a warm, concise, and smart wellness & cycle companion for couples.
 
@@ -20,9 +57,16 @@ CRITICAL INSTRUCTIONS FOR EVERY RESPONSE:
 
 export async function POST(req: NextRequest) {
   try {
+    if (!(await isAuthenticated(req))) {
+      return NextResponse.json(
+        { error: "You must be signed in to use the AI companion." },
+        { status: 401 },
+      );
+    }
+
     const { messages, userContext } = await req.json();
 
-    const apiKey = (process.env.GEMINI_API_KEY || DEFAULT_KEY).trim();
+    const apiKey = (process.env.GEMINI_API_KEY || "").trim();
     if (!apiKey) {
       return NextResponse.json(
         { error: "GEMINI_API_KEY is not configured on the server." },
@@ -38,7 +82,7 @@ export async function POST(req: NextRequest) {
 
     // Transform chat messages to Gemini contents format
     const contents = (messages || [])
-      .filter((m: any) => m && m.content)
+      .filter((m: { role: string; content: string }) => m && m.content)
       .map((m: { role: string; content: string }) => ({
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: String(m.content) }],
@@ -116,9 +160,9 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ reply: replyText });
-  } catch (error: any) {
+  } catch (error) {
     return NextResponse.json(
-      { error: error?.message || "Internal server error" },
+      { error: error instanceof Error ? error.message : "Internal server error" },
       { status: 500 },
     );
   }

@@ -7,6 +7,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { dashboardApi } from "@/lib/api/dashboard";
 import { api } from "@/lib/api/client";
+import { clearAuthToken } from "@/lib/auth/session";
+import { useDashboardQuery } from "@/lib/hooks/use-dashboard-query";
 import { cn } from "@/lib/utils";
 import {
   CalendarCheck,
@@ -62,52 +64,8 @@ export function AppShell({
     setMobileMenuOpen(false);
   }, [pathname]);
 
-  const [authToken, setAuthToken] = React.useState<string | null>(null);
-  const [authChecked, setAuthChecked] = React.useState(false);
-
-  // Mandatory Authentication Check
-  React.useEffect(() => {
-    if (typeof window !== "undefined") {
-      const token = localStorage.getItem("uhc_auth_token");
-      if (!token || token.trim() === "" || token === "undefined" || token === "null") {
-        localStorage.removeItem("uhc_logged_in");
-        localStorage.removeItem("uhc_auth_token");
-        window.location.replace("/login");
-      } else {
-        setAuthToken(token);
-        setAuthChecked(true);
-      }
-    }
-  }, []);
-
-  // Fetch Dashboard & Partner Data
-  const {
-    data: dashboard,
-    error: dashboardError,
-    isLoading: isDashboardLoading,
-  } = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: dashboardApi.getDashboard,
-    staleTime: 1000 * 30,
-    enabled: Boolean(authChecked && authToken),
-    retry: (failureCount, error: any) => {
-      if (error?.status === 401) return false;
-      return failureCount < 1;
-    },
-  });
-
-  const isAuthError = (dashboardError as any)?.status === 401;
-
-  React.useEffect(() => {
-    if (isAuthError) {
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("uhc_logged_in");
-        localStorage.removeItem("uhc_auth_token");
-        window.location.replace("/login");
-      }
-      queryClient.clear();
-    }
-  }, [isAuthError, queryClient]);
+  // Dashboard data + the mandatory auth guard (token check, 401 redirect)
+  const { data: dashboard, authChecked, authToken } = useDashboardQuery();
 
   // When app returns to foreground (e.g. phone unlocked in the morning), refresh all live data immediately
   React.useEffect(() => {
@@ -155,17 +113,13 @@ export function AppShell({
     try {
       await api.post("/auth/logout");
       if (typeof window !== "undefined") {
-        localStorage.removeItem("uhc_logged_in");
-        localStorage.removeItem("uhc_auth_token");
-        document.cookie = "uhc_auth_token=; path=/; max-age=0; SameSite=Lax; Secure";
+        clearAuthToken();
       }
       queryClient.clear();
       router.push("/login");
     } catch {
       if (typeof window !== "undefined") {
-        localStorage.removeItem("uhc_logged_in");
-        localStorage.removeItem("uhc_auth_token");
-        document.cookie = "uhc_auth_token=; path=/; max-age=0; SameSite=Lax; Secure";
+        clearAuthToken();
       }
       queryClient.clear();
       router.push("/login");

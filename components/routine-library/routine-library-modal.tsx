@@ -1,12 +1,14 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   ROUTINE_CATEGORIES,
   SUGGESTED_ROUTINES,
   RoutineTemplate,
 } from "@/lib/templates/routines";
 import { tasksApi, TaskPayload } from "@/lib/api/tasks";
+import { ApiError, getErrorMessage } from "@/lib/api/client";
 import {
   Dialog,
   DialogHeader,
@@ -16,7 +18,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Badge, getCategoryBadgeVariant } from "@/components/ui/badge";
 import { Plus, Check, Sparkles, BookOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -27,12 +29,18 @@ interface RoutineLibraryModalProps {
   existingTaskTitles?: string[];
 }
 
+function isAuthError(error: unknown): boolean {
+  if (error instanceof ApiError && error.status === 401) return true;
+  return getErrorMessage(error, "").toLowerCase().includes("unauthenticated");
+}
+
 export function RoutineLibraryModal({
   open,
   onOpenChange,
   onTasksAdded,
   existingTaskTitles = [],
 }: RoutineLibraryModalProps) {
+  const router = useRouter();
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
   const [selectedTemplateIds, setSelectedTemplateIds] = React.useState<
     Set<string>
@@ -81,15 +89,13 @@ export function RoutineLibraryModal({
       });
       setJustAddedTitles((prev) => new Set([...prev, template.title.trim().toLowerCase()]));
       onTasksAdded();
-    } catch (error: any) {
-      if (error?.status === 401 || error?.message?.toLowerCase?.().includes("unauthenticated")) {
+    } catch (error) {
+      if (isAuthError(error)) {
         setActionError("Your session has expired or you are not signed in. Redirecting to sign in...");
-        setTimeout(() => {
-          window.location.href = "/login";
-        }, 1200);
+        setTimeout(() => router.push("/login"), 1200);
         return;
       }
-      setActionError(error?.message || "Failed to add routine item. Please try again.");
+      setActionError(getErrorMessage(error, "Failed to add routine item. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -123,15 +129,13 @@ export function RoutineLibraryModal({
       setSelectedTemplateIds(new Set());
       onTasksAdded();
       setTimeout(() => onOpenChange(false), 400);
-    } catch (error: any) {
-      if (error?.status === 401 || error?.message?.toLowerCase?.().includes("unauthenticated")) {
+    } catch (error) {
+      if (isAuthError(error)) {
         setActionError("Your session has expired or you are not signed in. Redirecting to sign in...");
-        setTimeout(() => {
-          window.location.href = "/login";
-        }, 1200);
+        setTimeout(() => router.push("/login"), 1200);
         return;
       }
-      setActionError(error?.message || "Failed to add routines. Please try again.");
+      setActionError(getErrorMessage(error, "Failed to add routines. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -232,7 +236,7 @@ export function RoutineLibraryModal({
                     {template.title}
                   </h4>
                   <div className="flex items-center gap-2 mt-1">
-                    <Badge variant={template.category as any}>
+                    <Badge variant={getCategoryBadgeVariant(template.category)}>
                       {template.category}
                     </Badge>
                     {template.suggestedTime && (

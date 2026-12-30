@@ -1,22 +1,55 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+export type BadgeVariant =
+  | "default"
+  | "secondary"
+  | "outline"
+  | "success"
+  | "warning"
+  | "morning"
+  | "health"
+  | "study"
+  | "work"
+  | "deen"
+  | "relationship"
+  | "evening"
+  | "fitness"
+  | "other";
+
 export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?:
-    | "default"
-    | "secondary"
-    | "outline"
-    | "success"
-    | "warning"
-    | "morning"
-    | "health"
-    | "study"
-    | "work"
-    | "deen"
-    | "relationship"
-    | "evening"
-    | "fitness"
-    | "other";
+  variant?: BadgeVariant;
+}
+
+const KNOWN_BADGE_VARIANTS = new Set<BadgeVariant>([
+  "default",
+  "secondary",
+  "outline",
+  "success",
+  "warning",
+  "morning",
+  "health",
+  "study",
+  "work",
+  "deen",
+  "relationship",
+  "evening",
+  "fitness",
+  "other",
+]);
+
+/**
+ * Map a free-text task/routine category (as stored on the backend) to a
+ * known Badge variant, falling back to "other" for anything unrecognized.
+ * Replaces `variant={category as any}` call sites, which bypassed
+ * TypeScript entirely.
+ */
+export function getCategoryBadgeVariant(category?: string | null): BadgeVariant {
+  const normalized = category?.toLowerCase().trim();
+  if (normalized && KNOWN_BADGE_VARIANTS.has(normalized as BadgeVariant)) {
+    return normalized as BadgeVariant;
+  }
+  return "other";
 }
 
 export function Badge({

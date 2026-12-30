@@ -3,6 +3,9 @@
  * Supports Native Fingerprint Scanners (Android/Windows Hello) & Touch ID / Face ID (Apple).
  */
 
+import { setAuthToken } from "@/lib/auth/session";
+import { getErrorMessage } from "@/lib/api/client";
+
 export interface BiometricStatus {
   isSupported: boolean;
   isEnrolled: boolean;
@@ -123,9 +126,10 @@ export async function enrollBiometrics(userEmail: string, userName: string): Pro
     credential = (await navigator.credentials.create({
       publicKey: publicKeyCredentialCreationOptions,
     })) as PublicKeyCredential | null;
-  } catch (err: any) {
+  } catch (err) {
+    const name = err instanceof DOMException ? err.name : undefined;
     // If platform authenticator fails, attempt without strict attachment
-    if (err?.name === "NotSupportedError" || err?.name === "InvalidStateError") {
+    if (name === "NotSupportedError" || name === "InvalidStateError") {
       const fallbackOptions: PublicKeyCredentialCreationOptions = {
         ...publicKeyCredentialCreationOptions,
         authenticatorSelection: {
@@ -135,7 +139,7 @@ export async function enrollBiometrics(userEmail: string, userName: string): Pro
       credential = (await navigator.credentials.create({
         publicKey: fallbackOptions,
       })) as PublicKeyCredential | null;
-    } else if (err?.name === "NotAllowedError") {
+    } else if (name === "NotAllowedError") {
       throw new Error("Sensor scan was cancelled or timed out. Please tap Enable and place your finger on the sensor.");
     } else {
       throw err;
@@ -208,10 +212,11 @@ export async function verifyBiometrics(): Promise<{ success: boolean; userEmail:
     assertion = await navigator.credentials.get({
       publicKey: publicKeyCredentialRequestOptions,
     });
-  } catch (err: any) {
-    const msg = String(err?.message || "");
+  } catch (err) {
+    const name = err instanceof DOMException ? err.name : undefined;
+    const msg = getErrorMessage(err, "");
     if (
-      err?.name === "NotAllowedError" ||
+      name === "NotAllowedError" ||
       msg.includes("not allowed") ||
       msg.includes("timed out") ||
       msg.includes("privacy-considerations")
@@ -229,7 +234,7 @@ export async function verifyBiometrics(): Promise<{ success: boolean; userEmail:
 
   // Validate the stored token against the server before restoring session
   // This prevents the "flash to dashboard then back to login" bug when tokens have expired
-  let validatedToken = storedToken;
+  const validatedToken = storedToken;
   try {
     const apiBase = typeof window !== "undefined"
       ? (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/[\r\n]+/g, "").replace(/\/+$/, "") || "https://api.uhc-ap.me/api"
@@ -257,18 +262,19 @@ export async function verifyBiometrics(): Promise<{ success: boolean; userEmail:
       // Non-401 errors (network issues, 500, etc.) — still allow login with the stored token
       // The app shell will handle re-auth if needed
     }
-  } catch (validateError: any) {
+  } catch (validateError) {
     // If the error is our own stale-token error, rethrow it
-    if (validateError?.message?.includes("expired")) {
+    if (validateError instanceof Error && validateError.message.includes("expired")) {
       throw validateError;
     }
     // For network errors (offline, DNS), allow the biometric login to proceed
     // The app will show offline state or retry when connectivity returns
   }
 
-  // Restore authentication tokens
-  localStorage.setItem("uhc_auth_token", validatedToken);
-  localStorage.setItem("uhc_logged_in", "true");
+  // Restore authentication tokens (also sets the cookie middleware.ts reads —
+  // this previously only set localStorage, so a biometric login never
+  // satisfied the server-side route guard even when it worked)
+  setAuthToken(validatedToken);
 
   return {
     success: true,

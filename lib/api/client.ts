@@ -39,6 +39,20 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Pull a safe, user-facing message out of an unknown catch value.
+ *
+ * Several places in the app caught errors as `catch (err: any)` and read
+ * `err?.message` off them — that bypasses TypeScript entirely, since a
+ * `catch` binding's real type is `unknown`. This gives the same result
+ * (an ApiError's or any Error's `.message`, falling back otherwise)
+ * without the `any`.
+ */
+export function getErrorMessage(error: unknown, fallback = "Something went wrong."): string {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+}
+
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
 }
@@ -150,6 +164,11 @@ export async function apiClient<T = any>(
       try {
         localStorage.removeItem("uhc_logged_in");
         localStorage.removeItem("uhc_auth_token");
+        // Also clear the mirrored cookie middleware.ts reads — this used to
+        // only clear localStorage here, leaving the cookie behind whenever
+        // this lowest-level 401 handler fired instead of a component-level
+        // one, which left the app in a split logged-out-but-not-really state.
+        document.cookie = "uhc_auth_token=; path=/; max-age=0; SameSite=Lax";
         if (
           !window.location.pathname.startsWith("/login") &&
           !window.location.pathname.startsWith("/register")
@@ -158,9 +177,18 @@ export async function apiClient<T = any>(
         }
       } catch {}
     }
+    // Laravel validation failures (422) typically omit `message` and return
+    // `{ errors: { field: ["message"] } }` instead — flatten that into a
+    // readable sentence rather than falling through to a generic message.
+    const validationMessage =
+      data?.errors && typeof data.errors === "object"
+        ? Object.values(data.errors).flat().join(" ")
+        : undefined;
+
     const errorMessage =
       data?.message ||
       data?.error ||
+      validationMessage ||
       `Request failed with status ${response.status}`;
     throw new ApiError(errorMessage, response.status, data);
   }

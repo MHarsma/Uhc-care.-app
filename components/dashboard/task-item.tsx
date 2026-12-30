@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import { DashboardTask } from "@/lib/api/dashboard";
-import { Badge } from "@/components/ui/badge";
+import { Badge, getCategoryBadgeVariant } from "@/components/ui/badge";
 import { Check, Clock, CalendarOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useOptimisticToggle } from "@/lib/hooks/use-optimistic-toggle";
 
 interface TaskItemProps {
   task: DashboardTask;
@@ -13,32 +14,11 @@ interface TaskItemProps {
 }
 
 export function TaskItem({ task, onToggle, onRequestLeave }: TaskItemProps) {
-  const [isDone, setIsDone] = React.useState(task.done);
-  const [isPending, setIsPending] = React.useState(false);
-
-  // Sync state if task prop changes externally
-  React.useEffect(() => {
-    setIsDone(task.done);
-  }, [task.done]);
-
-  const handleToggle = async () => {
-    if (isPending) return;
-
-    // Optimistic update
-    const nextDone = !isDone;
-    setIsDone(nextDone);
-    setIsPending(true);
-
-    try {
-      await onToggle(task.id);
-    } catch (err) {
-      // Revert on failure
-      setIsDone(!nextDone);
-      console.error("Failed to toggle task status:", err);
-    } finally {
-      setIsPending(false);
-    }
-  };
+  const {
+    value: isDone,
+    isPending,
+    toggle: handleToggle,
+  } = useOptimisticToggle(task.done, () => onToggle(task.id), "Failed to toggle task status:");
 
   const formattedTime = React.useMemo(() => {
     if (!task.time_of_day) return null;
@@ -96,7 +76,7 @@ export function TaskItem({ task, onToggle, onRequestLeave }: TaskItemProps) {
 
           <div className="flex flex-wrap items-center gap-2 mt-1">
             {task.category && (
-              <Badge variant={task.category as any} className="text-[10px] px-2 py-0">
+              <Badge variant={getCategoryBadgeVariant(task.category)} className="text-[10px] px-2 py-0">
                 {task.category}
               </Badge>
             )}
