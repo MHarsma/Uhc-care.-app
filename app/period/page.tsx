@@ -838,25 +838,24 @@ export default function PeriodTrackingPage() {
                       <span>{currentPhase.icon}</span>
                       <span>{isPeriodActive ? "Menstrual Flow Active" : currentPhase.title}</span>
                     </span>
-                    {isPeriodNear && nextPeriodInDays !== null && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/25 px-3.5 py-1 text-xs font-extrabold text-amber-100 backdrop-blur-md border border-amber-300/40">
+                    {isPeriodNear && predictedNextDateLabel && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-rose-100 backdrop-blur-md border border-white/20">
                         <span>🩸</span>
-                        <span>
-                          {nextPeriodInDays === 0
-                            ? "Period Expected Today"
-                            : nextPeriodInDays < 0
-                            ? `${Math.abs(nextPeriodInDays)}d Past Expected`
-                            : nextPeriodInDays === 1
-                            ? "Period Tomorrow"
-                            : `Period in ${nextPeriodInDays} Days`}
-                          {predictedNextDateLabel ? ` • ${predictedNextDateLabel}` : ""}
-                        </span>
+                        <span>Expected {predictedNextDateLabel}</span>
                       </span>
                     )}
                   </div>
 
                   <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-none">
-                    {currentCycleDay ? `Cycle Day ${currentCycleDay}` : "No Active Cycle"}
+                    {isPeriodNear && nextPeriodInDays !== null
+                      ? nextPeriodInDays === 0
+                        ? "Period Expected Today"
+                        : nextPeriodInDays < 0
+                        ? `${Math.abs(nextPeriodInDays)} Day${Math.abs(nextPeriodInDays) === 1 ? "" : "s"} Late`
+                        : `Period in ${nextPeriodInDays} Day${nextPeriodInDays === 1 ? "" : "s"}`
+                      : currentCycleDay
+                      ? `Cycle Day ${currentCycleDay}`
+                      : "No Active Cycle"}
                   </h1>
 
                   <p className="mt-2 text-base font-bold text-rose-100">
@@ -952,10 +951,35 @@ export default function PeriodTrackingPage() {
                       />
                     </svg>
                     <div className="absolute flex flex-col items-center">
-                      <span className="text-2xl font-black">{currentCycleDay || "--"}</span>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-rose-200">
-                        of {cycleLength} Days
-                      </span>
+                      {isPeriodNear && nextPeriodInDays !== null ? (
+                        <>
+                          <span className="text-2xl font-black">
+                            {nextPeriodInDays === 0
+                              ? "Today"
+                              : nextPeriodInDays < 0
+                              ? `+${Math.abs(nextPeriodInDays)}`
+                              : nextPeriodInDays}
+                          </span>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                            {nextPeriodInDays === 0
+                              ? "Expected"
+                              : nextPeriodInDays < 0
+                              ? nextPeriodInDays === -1
+                                ? "Day Late"
+                                : "Days Late"
+                              : nextPeriodInDays === 1
+                              ? "Day Left"
+                              : "Days Left"}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-2xl font-black">{currentCycleDay || "--"}</span>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-200">
+                            of {cycleLength} Days
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -963,12 +987,10 @@ export default function PeriodTrackingPage() {
                     <p className="text-xs font-bold text-amber-200">
                       {isPeriodActive
                         ? `Period Active • Day ${currentCycleDay || 1}`
+                        : isPeriodNear && predictedNextDateLabel
+                        ? `Expected around ${predictedNextDateLabel}`
                         : nextPeriodInDays === null
                         ? "Regular 28-day model"
-                        : nextPeriodInDays === 0
-                        ? "Period Expected Today"
-                        : nextPeriodInDays < 0
-                        ? `${Math.abs(nextPeriodInDays)} day${Math.abs(nextPeriodInDays) === 1 ? "" : "s"} past expected`
                         : `Period in ~${nextPeriodInDays} day${nextPeriodInDays === 1 ? "" : "s"}`}
                     </p>
                     <p className="text-[10px] text-white/70 mt-0.5">
@@ -978,47 +1000,6 @@ export default function PeriodTrackingPage() {
                 </div>
               </div>
             </div>
-
-            {/* Upcoming Period Countdown Card (only shown within 5 days or overdue) */}
-            {isPeriodNear && nextPeriodInDays !== null && (
-              <div className="rounded-3xl border border-rose-500/30 bg-gradient-to-r from-rose-500/10 via-amber-500/5 to-transparent p-4 sm:p-5 shadow-sm glass-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black border border-rose-500/30 bg-rose-500/15 text-rose-600 dark:text-rose-400">
-                      {nextPeriodInDays === 0
-                        ? "Expected Today"
-                        : nextPeriodInDays < 0
-                        ? `${Math.abs(nextPeriodInDays)}d Past Expected`
-                        : `${nextPeriodInDays} Day${nextPeriodInDays === 1 ? "" : "s"} Away`}
-                    </span>
-                    <h3 className="text-sm sm:text-base font-extrabold text-[var(--text-primary)]">
-                      {nextPeriodInDays === 0
-                        ? "Period is expected today"
-                        : nextPeriodInDays < 0
-                        ? `Cycle is ${Math.abs(nextPeriodInDays)} day${Math.abs(nextPeriodInDays) === 1 ? "" : "s"} past predicted start`
-                        : `Period approaching${predictedNextDateLabel ? ` (${predictedNextDateLabel})` : ""}`}
-                    </h3>
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                    {isPartnerView
-                      ? `${targetName || "Your partner"}'s next period is right around the corner — keep warm tea, comfort snacks, and extra patience ready.`
-                      : "Ease into lighter movement, prioritize 8h sleep, and stay hydrated with warm magnesium-rich foods."}
-                  </p>
-                </div>
-
-                {canManagePeriods && (
-                  <button
-                    type="button"
-                    onClick={handleStartToday}
-                    disabled={actionLoading}
-                    className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 px-4 py-2.5 text-xs font-extrabold text-white shadow-md shadow-rose-500/20 active:scale-95 transition-all cursor-pointer"
-                  >
-                    <Droplet className="h-3.5 w-3.5 fill-white text-white" />
-                    <span>Start Period Today</span>
-                  </button>
-                )}
-              </div>
-            )}
 
             {/* ============================================================ */}
             {/* 2. COMPACT CYCLE CALENDAR                                     */}
