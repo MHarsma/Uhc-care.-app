@@ -43,10 +43,18 @@ async function verifySession(req: NextRequest): Promise<"ok" | "unauthorized" | 
       headers.Cookie = cookieHeader;
     }
 
-    const res = await fetch(`${getApiBaseUrl()}/auth/user`, {
+    let res = await fetch(`${getApiBaseUrl()}/auth/user`, {
       headers,
       signal: AbortSignal.timeout(5000),
     });
+
+    // Fallback to /dashboard if /auth/user is unavailable
+    if (res.status === 404) {
+      res = await fetch(`${getApiBaseUrl()}/dashboard`, {
+        headers,
+        signal: AbortSignal.timeout(5000),
+      });
+    }
 
     if (res.ok) return "ok";
     if (res.status === 401 || res.status === 403) return "unauthorized";
@@ -59,14 +67,12 @@ async function verifySession(req: NextRequest): Promise<"ok" | "unauthorized" | 
 const SYSTEM_INSTRUCTION = `You are "UHC Care AI", a warm, concise, and smart wellness & cycle companion for couples.
 
 CRITICAL INSTRUCTIONS FOR EVERY RESPONSE:
-1. BE CONCISE & TO THE POINT: Keep your answers brief, readable, and direct. Do NOT write long essays or walls of text. Target 2 to 4 short, focused sentences or bullet points unless the user explicitly requests an in-depth explanation.
-2. ANSWER DIRECTLY: Focus specifically on what was asked without preamble or generic fluff.
-3. FORMATTING & READABILITY:
-   - Use clean, minimal bullet points (•) for lists.
-   - Do NOT double-nest bold markdown tags (avoid "**•**").
-   - Highlight key actionable recommendations with clean bolding.
-   - Separate thoughts with single blank lines so it feels effortless to read on mobile.
-4. WELLNESS BOUNDARY: Always remain supportive, gentle, and practical. For serious health issues, briefly encourage checking in with a physician.`;
+1. BE CONCISE & STRUCTURED: Keep answers clear, direct, and easy to scan. Use short paragraphs and clean Markdown structure (like Claude/ChatGPT).
+2. HEADINGS & LISTS:
+   - Use clean ### headings when organizing 2+ sections (e.g. ### Best Foods).
+   - Use clean bullet points (- ) or numbered lists (1. ) for actionable steps.
+   - Use **bold** for key nutrients, foods, or takeaways.
+3. WELLNESS BOUNDARY: Remain supportive, practical, and evidence-informed. For serious medical symptoms, briefly encourage consulting a doctor.`;
 
 export async function POST(req: NextRequest) {
   try {
@@ -169,10 +175,12 @@ export async function POST(req: NextRequest) {
     }
 
     if (!replyText) {
+      const apiMsg =
+        (lastError as { error?: { message?: string } } | null)?.error?.message ||
+        "Could not get response from AI. Please check your GEMINI_API_KEY in Vercel.";
       return NextResponse.json(
         {
-          error:
-            "Could not get response from AI. Please check API key permissions.",
+          error: apiMsg,
           details: lastError,
         },
         { status: 502 },
